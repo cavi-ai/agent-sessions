@@ -45,6 +45,17 @@ You can also run `python3 agent_sessions.py` from the checkout once its dependen
 are installed. See [Contributing](https://github.com/cavi-ai/agent-sessions/blob/feat/sessions/CONTRIBUTING.md)
 for development checks.
 
+To check the CLI before configuring either host, run the isolated example from
+the checkout:
+
+```sh
+python3 examples/two_way.py
+```
+
+It uses synthetic host records and temporary message storage. It sends, receives
+and claims a brief in each direction and checks both acknowledgments. Native hosts
+and their hooks are not started.
+
 ## Update or remove
 
 For an installation managed by uv:
