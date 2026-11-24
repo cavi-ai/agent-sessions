@@ -24,3 +24,9 @@ dist/
 .superpowers/
 docs/superpowers/
 /docs/agent-sessions/v*/
+
+.openclaw/
+.cursor/
+.remember/
+.worktrees/
+
