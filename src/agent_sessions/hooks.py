@@ -546,6 +546,10 @@ def hook_status(host):
                         continue
                     events[event] = any(
                         isinstance(group, dict)
+                        and (
+                            event not in ("PreToolUse", "PostToolUse")
+                            or group.get("matcher", "") in ("", "*", ".*")
+                        )
                         and isinstance(group.get("hooks"), list)
                         and any(
                             isinstance(handler, dict)
@@ -558,7 +562,7 @@ def hook_status(host):
                         for group in groups
                     )
     missing = [event for event, ok in events.items() if not ok]
-    return {
+    status = {
         "host": host,
         "path": str(path),
         "installed": error is None and not missing,
@@ -566,3 +570,6 @@ def hook_status(host):
         "missing": missing,
         "error": error,
     }
+    if host == "codex":
+        status["trust"] = "unchecked"
+    return status

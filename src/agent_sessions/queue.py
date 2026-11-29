@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import paths
+
+PATH_QUEUE_MIGRATION_STATE = "path-queue-keys-v2.json"
+PATH_QUEUE_KEY = re.compile(r"p-[0-9a-f]{16}")
 
 
 def load_state(session_id):
@@ -387,6 +391,9 @@ def migrate_legacy():
             for message in read_inbox(path):
                 seen = path.stem in delivered.get(message["id"], ())
                 publish(paths.session_key(path.stem), message, "cur" if seen else "new")
+        if (root / "paths").is_dir():
+            # An offline address may be imported under its old hash, so rescan after import.
+            (root / PATH_QUEUE_MIGRATION_STATE).unlink(missing_ok=True)
         for path in sorted((root / "paths").glob("*.jsonl")):
             for message in read_inbox(path):
                 if not message.get("path"):
@@ -401,33 +408,75 @@ def migrate_legacy():
                 folder.rename(folder.with_name(f"{folder.name}.migrated-{uuid.uuid4().hex[:8]}"))
 
 
+def _pending_path_queues(state):
+    """Return unresolved addresses by queue key, or None when a scan is needed."""
+    try:
+        queues = json.loads(state.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+    if isinstance(queues, dict) and all(
+        PATH_QUEUE_KEY.fullmatch(key)
+        and isinstance(addresses, list)
+        and all(isinstance(address, str) and Path(address).is_absolute() for address in addresses)
+        for key, addresses in queues.items()
+    ):
+        return queues
+    return None
+
+
+def _available_path_key(address):
+    try:
+        canonical = paths.resolved_strict(address)
+        return paths.path_key(canonical) if Path(canonical).is_dir() else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
 def migrate_path_queue_keys():
-    """Rekey pre-canonicalization macOS queues, leaving receipt files keyed by message ID."""
+    """Rekey old macOS queues and retry only unresolved addresses on later calls."""
     if sys.platform != "darwin":
         return
     root = paths.data_dir()
     queued = root / "queue"
-    complete = root / "path-queue-keys-v1.json"
-    if complete.is_file() or not queued.is_dir():
+    state = root / PATH_QUEUE_MIGRATION_STATE
+    if not queued.is_dir() or _pending_path_queues(state) == {}:
         return
     with paths.locked(root / "migration"):
-        if complete.is_file():
-            return
+        pending = _pending_path_queues(state)
         canonical_keys = {}
-        for directory in queued.glob("p-*/new"):
+        unresolved = {}
+        if pending is None:
+            directories = queued.glob("p-*/new")
+        else:
+            addresses = set().union(*pending.values())
+            canonical_keys = {address: _available_path_key(address) for address in addresses}
+            directories = []
+            for key, addresses in pending.items():
+                if any(canonical_keys[address] is not None for address in addresses):
+                    directories.append(paths.queue_dir(key))
+                else:
+                    unresolved[key] = set(addresses)
+            if not directories:
+                return
+        for directory in directories:
+            source_key = directory.parent.name
+            if not PATH_QUEUE_KEY.fullmatch(source_key):
+                continue
             for name in listing(directory):
                 source = directory / name
                 message = read_message(source)
                 address = message.get("path") if message else None
-                if not address or paths.path_key(address) != directory.parent.name:
+                if not address:
                     continue
                 if address not in canonical_keys:
-                    canonical_keys[address] = paths.path_key(paths.resolved(address))
+                    canonical_keys[address] = _available_path_key(address)
                 target_key = canonical_keys[address]
-                if target_key != directory.parent.name:
+                if target_key is None:
+                    unresolved.setdefault(source_key, set()).add(address)
+                elif target_key != source_key:
                     target = paths.private_dir(paths.queue_dir(target_key)) / name
                     os.replace(source, target)
-        paths.write_json(complete, True)
+        paths.write_json(state, {key: sorted(addresses) for key, addresses in unresolved.items()})
 
 
 def describe_message(message):

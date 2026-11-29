@@ -579,11 +579,12 @@ class ClaudeHostTests(Machine):
 
 class ClaimTests(Machine):
     def test_upgrade_preserves_mixed_case_path_messages_and_receipts(self):
-        workspace = self.root / "CaseRepo"
-        workspace.mkdir()
-        old_path = self.root / "caserepo"
+        workspace = self.root / "MountPoint" / "CaseRepo"
+        workspace.mkdir(parents=True)
+        old_path = self.root / "mountpoint" / "caserepo"
         if not old_path.is_dir():
             self.skipTest("case-sensitive filesystem")
+        workspace.rmdir()
         old_hash = hashlib.sha256(str(old_path).encode()).hexdigest()[:16]
         old_queue = self.data / "queue" / ("p-" + old_hash) / "new"
         old_queue.mkdir(parents=True)
@@ -602,13 +603,16 @@ class ClaimTests(Machine):
         receipt.parent.mkdir(parents=True)
         receipt.touch()
 
-        def inbox(session_id):
+        def inbox(session_id, directory=workspace):
             output = subprocess.run(
-                [*TOOL_CMD, "--json", "inbox", "--session", session_id], cwd=workspace,
+                [*TOOL_CMD, "--json", "inbox", "--session", session_id], cwd=directory,
                 env=self.env, capture_output=True, text=True, timeout=30, check=True,
             )
             return [item["id"] for item in json.loads(output.stdout)]
 
+        self.assertEqual(inbox("unrelated-session", self.repo), [])
+        self.assertTrue((old_queue / "before-upgrade.json").is_file())
+        workspace.mkdir()
         self.assertEqual(inbox("already-saw-it"), ["legacy-path"])
         self.assertCountEqual(inbox("new-recipient"), ["before-upgrade", "legacy-path"])
         claimed = subprocess.run(
@@ -715,6 +719,40 @@ class ClaimTests(Machine):
 
 
 class HookSetupTests(Machine):
+    def test_check_rejects_native_tool_hooks_with_narrow_matchers(self):
+        for host, path in (
+            ("codex", self.codex / "hooks.json"),
+            ("claude", self.claude / "settings.json"),
+        ):
+            with self.subTest(host=host):
+                self.run_tool("configure", host)
+                config = json.loads(path.read_text())
+                for event in ("PreToolUse", "PostToolUse"):
+                    config["hooks"][event][0]["matcher"] = "Bash"
+                path.write_text(json.dumps(config))
+                result = subprocess.run(
+                    [*TOOL_CMD, "--json", "configure", host, "--check"], env=self.env,
+                    capture_output=True, text=True, timeout=30, check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout)
+                status = json.loads(result.stdout)
+                self.assertEqual(status["missing"], ["PreToolUse", "PostToolUse"])
+
+                config["hooks"]["PreToolUse"][0]["matcher"] = "*"
+                config["hooks"]["PostToolUse"][0]["matcher"] = ""
+                path.write_text(json.dumps(config))
+                restored = json.loads(self.run_tool("--json", "configure", host, "--check"))
+                self.assertTrue(restored["installed"])
+
+    def test_codex_check_distinguishes_registration_from_trust(self):
+        self.run_tool("configure", "codex")
+        result = json.loads(self.run_tool("--json", "configure", "codex", "--check"))
+        self.assertTrue(result["installed"])
+        self.assertEqual(result["trust"], "unchecked")
+        output = self.run_tool("configure", "codex", "--check")
+        self.assertIn("codex: registered", output)
+        self.assertIn("/hooks", output)
+
     def test_configuration_preserves_settings_and_runs_both_hook_commands(self):
         settings = self.claude / "settings.json"
         original = {"permissions": {"allow": []}, "hooks": {"PostToolUse": [
@@ -1500,6 +1538,10 @@ class HardeningRegressionTests(Machine):
         self.assertEqual(connected["status"], "connected")
 
     def test_inbox_uses_environment_host_for_invitations_when_session_not_in_found(self):
+        self.thread("claude-unflushed-0001", self.repo, "Same ID in Codex", "vscode", [])
+        with closing(sqlite3.connect(self.codex / "state_5.sqlite")) as db:
+            db.execute("insert into threads values (?,?,?,?,?,?,?,?,?,?,?)", self.rows[-1])
+            db.commit()
         pair = json.loads(self.run_tool(
             "partner", "claude", str(self.worktree), "Brand new session brief",
             "--session", "codex-main-0001",
@@ -1521,6 +1563,22 @@ class HardeningRegressionTests(Machine):
         )
         messages = json.loads(proc.stdout)
         self.assertTrue(any(m.get("pair_id") == pair["id"] for m in messages))
+
+    def test_inbox_uses_the_discovered_workspace_for_the_environment_host(self):
+        self.thread("claude-0006", self.repo, "Newer Codex session with the same ID",
+                    "vscode", [], age=-10)
+        with closing(sqlite3.connect(self.codex / "state_5.sqlite")) as db:
+            db.execute("insert into threads values (?,?,?,?,?,?,?,?,?,?,?)", self.rows[-1])
+            db.commit()
+        self.run_tool("send", str(self.repo), "For the Codex checkout")
+        self.run_tool("send", str(self.worktree), "For the Claude checkout")
+        output = subprocess.run(
+            [*TOOL_CMD, "--json", "inbox"], cwd=self.repo,
+            env={**self.env, "CLAUDE_CODE_SESSION_ID": "claude-0006"},
+            capture_output=True, text=True, timeout=30, check=True,
+        )
+        self.assertEqual([item["text"] for item in json.loads(output.stdout)],
+                         ["For the Claude checkout"])
 
 
 if __name__ == "__main__":

@@ -402,7 +402,9 @@ def _main(argv=None):
             else:
                 for item in statuses:
                     if item["installed"]:
-                        print(f"{item['host']}: ok ({item['path']})")
+                        print(f"{item['host']}: registered ({item['path']})")
+                        if item["host"] == "codex":
+                            print("  Check hook trust in Codex Settings > Hooks or CLI /hooks.")
                     else:
                         detail = item["error"] or (
                             "missing " + ", ".join(item["missing"])
@@ -548,10 +550,14 @@ def _main(argv=None):
     else:
         env_host, env_id = paths.environment_session()
         session_id = args.session or hosts.self_id(os.getcwd(), found)
-        cwd = next((s["cwd"] for s in found if s["id"] == session_id), os.getcwd())
-        host = env_host if session_id == env_id and env_host else None
-        if host is None:
-            host = next((s["host"] for s in found if s["id"] == session_id), None)
+        host = env_host if session_id == env_id else None
+        session = next(
+            (s for s in found if s["id"] == session_id and (host is None or s["host"] == host)),
+            None,
+        )
+        cwd = session["cwd"] if session else os.getcwd()
+        if session:
+            host = session["host"]
         result = queue.receive(session_id, cwd, mark=not args.keep, host=host)
         text = [f"{m['id']} {m['at']} {m['from']}: {m['text']}" for m in result] or [
             "No new messages."
