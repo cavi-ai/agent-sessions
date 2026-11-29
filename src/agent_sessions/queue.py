@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -12,6 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import paths
+
+PATH_QUEUE_MIGRATION_STATE = "path-queue-keys-v2.json"
+PATH_QUEUE_KEY = re.compile(r"p-[0-9a-f]{16}")
 
 
 def load_state(session_id):
@@ -26,6 +30,8 @@ def load_state(session_id):
                 for key in ("delivered", "warned")
             )
             or not isinstance(state.get("started", ""), str)
+            or not isinstance(state.get("host", ""), str)
+            or not isinstance(state.get("cwd", ""), str)
         ):
             raise ValueError("expected warned and delivered lists and a started timestamp")
         state.setdefault("warned", [])
@@ -47,6 +53,45 @@ def record_start(session_id, started=None):
         if not state.get("started"):
             state["started"] = started or datetime.now(timezone.utc).isoformat()
             save_state(session_id, state)
+
+
+def record_session_context(session_id, host, cwd):
+    """Remember a session's host and canonical cwd when native metadata omits workspace URIs."""
+    if not host or not cwd or not Path(cwd).is_absolute():
+        return
+    canonical = paths.resolved(cwd)
+    with paths.locked(paths.state_path(session_id)):
+        state = load_state(session_id)
+        if state.get("host") == host and state.get("cwd") == canonical:
+            return
+        state["host"] = host
+        state["cwd"] = canonical
+        save_state(session_id, state)
+
+
+def recorded_session_cwd(session_id, expected_host):
+    """Fallback cwd recorded by a profile binding or hook state for the expected host."""
+    from . import profiles
+
+    try:
+        bound = profiles.binding(paths.data_dir(), session_id)
+    except profiles.ProfileError:
+        bound = None
+    if (
+        bound
+        and bound.get("host") == expected_host
+        and isinstance(bound.get("cwd"), str)
+        and Path(bound["cwd"]).is_absolute()
+    ):
+        return bound["cwd"]
+    try:
+        state = load_state(session_id)
+    except ValueError:
+        return None
+    cwd = state.get("cwd")
+    if state.get("host") == expected_host and isinstance(cwd, str) and Path(cwd).is_absolute():
+        return cwd
+    return None
 
 
 def publish(key, message, box="new"):
@@ -177,9 +222,11 @@ def receive(session_id, cwd=None, mark=True, host=None):
     """New messages for a session: its own queue, then queues of directories holding cwd.
 
     Receiving marks a message received; it stays in the queue until an agent claims it. Cost
-    is one folder listing per ancestor of cwd plus the new messages, not the message history.
+    after migration is one folder listing per ancestor of cwd plus the new messages.
     """
     migrate_legacy()
+    if cwd:
+        migrate_path_queue_keys()
     started = load_state(session_id).get("started")
     key = paths.session_key(session_id)
     messages = []
@@ -201,7 +248,8 @@ def receive(session_id, cwd=None, mark=True, host=None):
             message = read_message(directory / name)
             if (
                 message is None
-                or message.get("path") != root
+                or not isinstance(message.get("path"), str)
+                or paths.resolved(message["path"]) != root
                 or message.get("from_id") == session_id
                 or (
                     message.get("pair_id")
@@ -232,6 +280,7 @@ def find_message(message_id, session_id, cwd):
     key = paths.session_key(session_id)
     folders = [paths.queue_dir(key, "cur"), paths.queue_dir(key)]
     if cwd:
+        migrate_path_queue_keys()
         folders += [paths.queue_dir(paths.path_key(root)) for root in paths.ancestors(paths.resolved(cwd))]
     return next(
         (path for path in (paths.message_file(folder, message_id) for folder in folders) if path.exists()),
@@ -290,6 +339,7 @@ def claim(message_id, path, session_id, text="ready", sender_name=None):
 def status(message_id):
     """Whether a message is pending, received (and by whom) or claimed."""
     done = paths.message_file(paths.data_dir() / "claimed", message_id)
+    migrate_path_queue_keys()
     if done.exists():
         message = read_message(done) or {}
         return {
@@ -341,11 +391,14 @@ def migrate_legacy():
             for message in read_inbox(path):
                 seen = path.stem in delivered.get(message["id"], ())
                 publish(paths.session_key(path.stem), message, "cur" if seen else "new")
+        if (root / "paths").is_dir():
+            # An offline address may be imported under its old hash, so rescan after import.
+            (root / PATH_QUEUE_MIGRATION_STATE).unlink(missing_ok=True)
         for path in sorted((root / "paths").glob("*.jsonl")):
             for message in read_inbox(path):
                 if not message.get("path"):
                     continue
-                publish(paths.path_key(message["path"]), message)
+                publish(paths.path_key(paths.resolved(message["path"])), message)
                 for session in delivered.get(message["id"], ()):
                     if paths.SESSION_ID_RE.fullmatch(session):
                         receipt = paths.private_dir(paths.receipt_dir(message["id"])) / session
@@ -353,6 +406,77 @@ def migrate_legacy():
         for folder in legacy:
             if folder.is_dir():
                 folder.rename(folder.with_name(f"{folder.name}.migrated-{uuid.uuid4().hex[:8]}"))
+
+
+def _pending_path_queues(state):
+    """Return unresolved addresses by queue key, or None when a scan is needed."""
+    try:
+        queues = json.loads(state.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return None
+    if isinstance(queues, dict) and all(
+        PATH_QUEUE_KEY.fullmatch(key)
+        and isinstance(addresses, list)
+        and all(isinstance(address, str) and Path(address).is_absolute() for address in addresses)
+        for key, addresses in queues.items()
+    ):
+        return queues
+    return None
+
+
+def _available_path_key(address):
+    try:
+        canonical = paths.resolved_strict(address)
+        return paths.path_key(canonical) if Path(canonical).is_dir() else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def migrate_path_queue_keys():
+    """Rekey old macOS queues and retry only unresolved addresses on later calls."""
+    if sys.platform != "darwin":
+        return
+    root = paths.data_dir()
+    queued = root / "queue"
+    state = root / PATH_QUEUE_MIGRATION_STATE
+    if not queued.is_dir() or _pending_path_queues(state) == {}:
+        return
+    with paths.locked(root / "migration"):
+        pending = _pending_path_queues(state)
+        canonical_keys = {}
+        unresolved = {}
+        if pending is None:
+            directories = queued.glob("p-*/new")
+        else:
+            addresses = set().union(*pending.values())
+            canonical_keys = {address: _available_path_key(address) for address in addresses}
+            directories = []
+            for key, addresses in pending.items():
+                if any(canonical_keys[address] is not None for address in addresses):
+                    directories.append(paths.queue_dir(key))
+                else:
+                    unresolved[key] = set(addresses)
+            if not directories:
+                return
+        for directory in directories:
+            source_key = directory.parent.name
+            if not PATH_QUEUE_KEY.fullmatch(source_key):
+                continue
+            for name in listing(directory):
+                source = directory / name
+                message = read_message(source)
+                address = message.get("path") if message else None
+                if not address:
+                    continue
+                if address not in canonical_keys:
+                    canonical_keys[address] = _available_path_key(address)
+                target_key = canonical_keys[address]
+                if target_key is None:
+                    unresolved.setdefault(source_key, set()).add(address)
+                elif target_key != source_key:
+                    target = paths.private_dir(paths.queue_dir(target_key)) / name
+                    os.replace(source, target)
+        paths.write_json(state, {key: sorted(addresses) for key, addresses in unresolved.items()})
 
 
 def describe_message(message):

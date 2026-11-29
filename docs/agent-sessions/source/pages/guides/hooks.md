@@ -14,13 +14,19 @@ agent-sessions configure agy --dry-run
 agent-sessions configure opencode --dry-run
 ```
 
-Install the definitions (`antigravity` is an alias for `agy`):
+Install the definitions (`antigravity` is an alias for `agy`, or use `all` for every host):
 
 ```sh
 agent-sessions configure codex
 agent-sessions configure claude
 agent-sessions configure agy
 agent-sessions configure opencode
+```
+
+Use `--check` to inspect hook registration without changing any files.
+
+```sh
+agent-sessions configure all --check
 ```
 
 Configuration preserves unrelated host settings and hooks. Codex and Claude
@@ -39,9 +45,11 @@ removal matches this installation’s command.
 
 ## Review and load
 
-In Codex, open `/hooks` or Settings > Hooks to review and trust the exact definitions.
-Registration does not grant trust. Run `opencode reload` after configuring
-OpenCode. Restart or resume a host if it has not loaded its updated configuration. See the official [Codex hooks documentation](https://learn.chatgpt.com/docs/hooks).
+The Codex check reports registration and leaves trust unchecked. Open `/hooks`
+or Settings > Hooks in Codex to review and trust the exact definitions.
+Run `opencode reload` after configuring OpenCode. Restart or resume a host if
+it has yet to load its updated configuration. See the official
+[Codex hooks documentation](https://learn.chatgpt.com/docs/hooks).
 
 All configured hosts must use the same `AGENT_SESSIONS_DATA` value. If unset,
 they use `~/.local/share/agent-sessions`.
