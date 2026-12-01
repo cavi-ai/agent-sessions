@@ -1,8 +1,9 @@
 # Overview
 
 The earlier `v0.3.0` release does not include OpenCode host support or the
-`src/agent_sessions` package layout. Use documentation from the matching tag
-or release artifact for a published release.
+`src/agent_sessions` package layout. Releases before `v0.5.0` do not include
+pi host support. Use documentation from the matching tag or release artifact
+for a published release.
 
 Agent Sessions helps Codex, Claude Code, Antigravity (`agy`), OpenCode, and pi sessions
 coordinate on one machine. It discovers recent sessions, compares their Git

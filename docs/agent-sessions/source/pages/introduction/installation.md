@@ -21,7 +21,8 @@ agent-sessions --help
 The tag above is filled in when documentation is generated for a release. A tag
 for an unpublished checkout may not exist yet. Use the editable checkout below
 for its features. The earlier `v0.3.0` release does not include OpenCode host
-support or the `src/agent_sessions` package layout. The tagged release does not require a PyPI release.
+support or the `src/agent_sessions` package layout. Releases before `v0.5.0` do
+not include pi host support. The tagged release does not require a PyPI release.
 
 ## Install in a virtual environment
 
