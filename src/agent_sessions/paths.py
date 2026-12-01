@@ -19,8 +19,8 @@ VERSION = "0.4.1"
 ACTIVE_MINUTES = 30
 TAIL_BYTES = 2_000_000
 GIT_TIMEOUT = 5
-HOSTS = ("codex", "claude", "agy", "opencode")
-HOST_CHOICES = ("codex", "claude", "agy", "antigravity", "opencode")
+HOSTS = ("codex", "claude", "agy", "opencode", "pi")
+HOST_CHOICES = ("codex", "claude", "agy", "antigravity", "opencode", "pi")
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 AGY_EDIT_TOOLS = (
     "write_to_file",
@@ -39,12 +39,16 @@ FOREIGN_SESSION_ENVS = (
     "ANTIGRAVITY_CONVERSATION_ID",
     "ANTIGRAVITY_AGENT",
     "OPENCODE_SESSION_ID",
+    "PI_SESSION_ID",
+    "PI_SESSION_FILE",
 )
 OPENCODE_EDIT_TOOLS = ("edit", "write", "patch")
 OPENCODE_PATCH_FILE_RE = re.compile(
     r"^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$", re.MULTILINE
 )
 OPENCODE_PLUGIN = "agent-sessions.ts"
+PI_EDIT_TOOLS = ("edit", "write")
+PI_EXTENSION = "agent-sessions.ts"
 
 SESSION_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,199}")
 MESSAGE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
@@ -79,6 +83,9 @@ def _nearer_host(present):
             return "agy"
         if base == "opencode" and "opencode" in present:
             return "opencode"
+        # pi sets process.title to "pi"; ps reports that as its command name.
+        if base == "pi" and "pi" in present:
+            return "pi"
         if not parent.isdigit():
             return None
         pid = int(parent)
@@ -91,6 +98,7 @@ def environment_session():
     claude = os.environ.get("CLAUDE_CODE_SESSION_ID")
     agy = os.environ.get("ANTIGRAVITY_CONVERSATION_ID")
     opencode = os.environ.get("OPENCODE_SESSION_ID")
+    pi = os.environ.get("PI_SESSION_ID")
     present = {
         k: v
         for k, v in (
@@ -98,6 +106,7 @@ def environment_session():
             ("claude", claude),
             ("agy", agy),
             ("opencode", opencode),
+            ("pi", pi),
         )
         if v
     }
@@ -208,6 +217,15 @@ def opencode_config_dir():
         os.environ.get("OPENCODE_CONFIG_DIR")
         or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "opencode"
     )
+
+
+def pi_agent_dir():
+    return Path(os.environ.get("PI_CODING_AGENT_DIR") or Path.home() / ".pi/agent").expanduser()
+
+
+def pi_sessions_dir():
+    explicit = os.environ.get("PI_CODING_AGENT_SESSION_DIR")
+    return Path(explicit).expanduser() if explicit else pi_agent_dir() / "sessions"
 
 
 def data_dir():

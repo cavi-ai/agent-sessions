@@ -1,4 +1,4 @@
-"""Native session discovery for Codex, Claude Code, Antigravity (agy), and OpenCode."""
+"""Native session discovery for Codex, Claude Code, Antigravity (agy), OpenCode, and pi."""
 
 from __future__ import annotations
 
@@ -591,6 +591,110 @@ def opencode_session(session_id):
     return None
 
 
+def pi_header(path):
+    """The session header pi writes as the first JSONL line, or None."""
+    try:
+        with open(path, "rb") as handle:
+            line = handle.readline(1_000_000)
+        header = json.loads(line)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(header, dict) or header.get("type") != "session":
+        return None
+    session_id, cwd = header.get("id"), header.get("cwd")
+    if not isinstance(session_id, str) or not paths.SESSION_ID_RE.fullmatch(session_id):
+        return None
+    if not isinstance(cwd, str) or not cwd:
+        return None
+    return header
+
+
+def _pi_text(content):
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            block["text"]
+            for block in content
+            if isinstance(block, dict) and isinstance(block.get("text"), str)
+        )
+    return ""
+
+
+def pi_transcript(path, cwd):
+    """Name or latest prompt, turn state and edited files from the end of a pi session."""
+    name = prompt = None
+    status, edited = "idle", []
+    for record in tail_records(path):
+        if record.get("type") == "session_info" and isinstance(record.get("name"), str):
+            name = record["name"]
+        message = record.get("message")
+        if record.get("type") != "message" or not isinstance(message, dict):
+            continue
+        role = message.get("role")
+        if role == "user":
+            prompt = _pi_text(message.get("content")) or prompt
+        if role == "assistant":
+            status = "running" if message.get("stopReason") == "toolUse" else "idle"
+            for block in message.get("content") or []:
+                if (
+                    isinstance(block, dict)
+                    and block.get("type") == "toolCall"
+                    and block.get("name") in paths.PI_EDIT_TOOLS
+                    and isinstance(block.get("arguments"), dict)
+                ):
+                    target = block["arguments"].get("path")
+                    if isinstance(target, str) and target.strip():
+                        target = os.path.expanduser(target.strip())
+                        edited.append(target if os.path.isabs(target) else str(Path(cwd) / target))
+        elif role in ("user", "toolResult", "custom", "bashExecution"):
+            status = "running"
+    return (name or prompt or "").strip(), status, unique_last(edited)
+
+
+def pi_sessions(since, within=None):
+    within_root = paths.resolved(within) if within else None
+    found = []
+    for path in paths.pi_sessions_dir().glob("*/*.jsonl"):
+        try:
+            mtime = path.stat().st_mtime
+        except OSError:
+            continue
+        if mtime < since:
+            continue
+        header = pi_header(path)
+        if header is None:
+            continue
+        cwd = header["cwd"]
+        if within_root and not paths.inside(paths.resolved(cwd), within_root):
+            continue
+        title, status, edited = pi_transcript(path, cwd)
+        found.append(
+            {
+                "host": "pi",
+                "id": header["id"],
+                "title": (title.splitlines() or [""])[0][:80],
+                "cwd": cwd,
+                "updated": mtime,
+                "status": status,
+                "parent": None,
+                "role": None,
+                "edited": edited,
+            }
+        )
+    return found
+
+
+def pi_session(session_id):
+    """Directory and creation time from the header of one pi session file."""
+    paths.validate_session_id(session_id)
+    for path in paths.pi_sessions_dir().glob(f"*/*_{session_id}.jsonl"):
+        header = pi_header(path)
+        if header and header["id"] == session_id:
+            return {"cwd": header["cwd"], "created": header.get("timestamp")}
+    return None
+
+
 def sessions(minutes=paths.ACTIVE_MINUTES, include_reviews=False, within=None, host=None):
     """Active sessions, newest first; within limits them to working directories under a path."""
     from . import partners
@@ -605,6 +709,8 @@ def sessions(minutes=paths.ACTIVE_MINUTES, include_reviews=False, within=None, h
         found.extend(agy_sessions(since, within))
     if host in (None, "opencode"):
         found.extend(opencode_sessions(since, within))
+    if host in (None, "pi"):
+        found.extend(pi_sessions(since, within))
     cache = {}
     for session in found:
         session["git"] = paths.git_state(session["cwd"], cache)

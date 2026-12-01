@@ -110,6 +110,10 @@ class ProfileTests(Machine):
         elif host == 'opencode':
             config = directory / 'opencode.json'
             config.write_text('{"$schema": "https://opencode.ai/config.json"}\n')
+        elif host == 'pi':
+            config = directory / '.pi/settings.json'
+            config.parent.mkdir(exist_ok=True)
+            config.write_text('{"defaultThinkingLevel": "medium"}\n')
         else:
             config = directory / '.claude/settings.local.json'
             config.parent.mkdir(exist_ok=True)
@@ -172,6 +176,21 @@ class ProfileTests(Machine):
                                           'ses_worker0001'])
         config.write_text('{"model": "other/model"}\n')
         drifted = self.hook_for(profile, session='ses_worker0001', host='opencode')
+        self.assertEqual(drifted.returncode, 2)
+        self.assertIn('agent-sessions profile:', drifted.stderr)
+
+    def test_pi_profile_pins_project_settings_resumes_and_blocks_on_drift(self):
+        profile, config = self.profile('pi')
+        self.assertEqual([f['path'] for f in profile['files']], ['.pi/settings.json'])
+        launch = json.loads(self.run_tool('profile', 'launch', profile['id'], '--dry-run'))
+        self.assertEqual(launch['argv'], ['pi'])
+        bound = self.hook_for(profile, session='pi-worker-0001', host='pi')
+        self.assertEqual(bound.returncode, 0, bound.stderr)
+        resume = json.loads(self.run_tool('profile', 'launch', profile['id'], '--resume',
+                                          'pi-worker-0001', '--dry-run'))
+        self.assertEqual(resume['argv'], ['pi', '--session', 'pi-worker-0001'])
+        config.write_text('{"defaultThinkingLevel": "off"}\n')
+        drifted = self.hook_for(profile, session='pi-worker-0001', host='pi')
         self.assertEqual(drifted.returncode, 2)
         self.assertIn('agent-sessions profile:', drifted.stderr)
 

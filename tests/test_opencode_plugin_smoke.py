@@ -60,6 +60,7 @@ def _clean_env(root: Path) -> dict[str, str]:
         "ANTIGRAVITY_APP_DATA_DIR",
         "OPENCODE_SESSION_ID",
         "OPENCODE_DB",
+        "PI_SESSION_ID",
         "AGENT_SESSIONS_PROFILE_ID",
     ):
         env.pop(var, None)
@@ -74,6 +75,7 @@ def _clean_env(root: Path) -> dict[str, str]:
             "AGY_CONFIG_DIR": str(root / "agy-config"),
             "XDG_DATA_HOME": str(root / "xdg-data"),
             "OPENCODE_CONFIG_DIR": str(root / "opencode-config"),
+            "PI_CODING_AGENT_DIR": str(root / "pi-agent"),
             "AGENT_SESSIONS_DATA": str(root / "agent-sessions-data"),
             "PYTHONPATH": pythonpath,
         }

@@ -15,6 +15,7 @@ OpenCode host support or the `src/agent_sessions` package layout.
 | Codex and Claude Code | Installed separately. Discovery depends on their local record formats |
 | Antigravity (`agy`) | Installed separately; discovers both CLI (`~/.gemini/antigravity-cli`) and IDE (`~/.gemini/antigravity`) record formats |
 | OpenCode | Installed separately; discovers `opencode.db` sessions and installs a TypeScript plugin hook |
+| pi | Installed separately; discovers JSONL session files and installs a global TypeScript extension |
 | Codex app partner creation | Requires saved local projects and the native app tools |
 | Worker profiles | Require supplied native configuration plus loaded, trusted hooks |
 

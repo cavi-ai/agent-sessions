@@ -11,6 +11,8 @@
 | `XDG_DATA_HOME` | `~/.local/share` | OpenCode session database (`opencode/opencode.db`) |
 | `OPENCODE_DB` | `opencode.db` | OpenCode database filename relative to its data directory, an absolute path, or `:memory:` for sessions Agent Sessions cannot discover |
 | `OPENCODE_CONFIG_DIR` | `$XDG_CONFIG_HOME/opencode`, default `~/.config/opencode` | OpenCode global configuration and `plugins/` directory |
+| `PI_CODING_AGENT_DIR` | `~/.pi/agent` | pi configuration, `extensions/` directory and default session storage |
+| `PI_CODING_AGENT_SESSION_DIR` | `$PI_CODING_AGENT_DIR/sessions` | pi session files |
 | `AGENT_SESSIONS_DATA` | `~/.local/share/agent-sessions` | Queues, receipts, claims, pairs, profiles and bindings |
 | `CODEX_THREAD_ID` | Supplied by Codex | Native caller identity |
 | `CLAUDE_CODE_SESSION_ID` | Supplied by Claude Code | Native caller identity |
@@ -18,6 +20,7 @@
 | `ANTIGRAVITY_CONVERSATION_ID` | Supplied by Antigravity | Native caller identity |
 | `ANTIGRAVITY_AGENT` | Supplied by Antigravity | Resolve caller identity when native hosts are nested |
 | `OPENCODE_SESSION_ID` | Supplied by OpenCode shell commands | Native caller identity |
+| `PI_SESSION_ID` | Supplied by pi `bash` tool commands | Native caller identity |
 | `AGENT_SESSIONS_PROFILE_ID` | Set by the guarded launcher | Identify the pinned launch configuration |
 
 All configured hosts must use the same message directory. Keep it outside source control.
@@ -33,6 +36,7 @@ The profile marker is launcher metadata, not an account credential.
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects/*/<session>.jsonl`, active by modification time |
 | Antigravity (`agy`) | `conversation_summaries.db` (read-only) under `$AGY_HOME`, `$ANTIGRAVITY_APP_DATA_DIR`, or default CLI (`~/.gemini/antigravity-cli`) and IDE (`~/.gemini/antigravity`) homes, plus transcripts or `step_type 132` conversation records for edited paths |
 | OpenCode | `session_v2` in the OpenCode database (read-only), plus `edit`, `write` and `patch` tool calls in `session_message` and `session_part` for edited paths |
+| pi | `$PI_CODING_AGENT_SESSION_DIR/*/*.jsonl`, active by modification time: the session header for ID and directory, the tail for name, latest prompt, turn state and `edit`/`write` tool calls |
 | Git | Current checkout, common Git directory, branch and uncommitted paths |
 
 Git discovery disables optional locks and filesystem-monitor hooks. Host database
@@ -49,8 +53,9 @@ hidden unless requested with `list --reviews`.
 `UserPromptSubmit`, `PreToolUse` and `PostToolUse`; Antigravity merges
 `SessionStart`, `PreInvocation`, `PreToolUse` and `PostToolUse`, preserving
 unrelated settings. `configure opencode` writes
-`$OPENCODE_CONFIG_DIR/plugins/agent-sessions.ts` and refuses to replace a file
-it did not write.
+`$OPENCODE_CONFIG_DIR/plugins/agent-sessions.ts` and `configure pi` writes
+`$PI_CODING_AGENT_DIR/extensions/agent-sessions.ts`; both refuse to replace a
+file they did not write.
 
 Commands invoke the installation's Python interpreter with `-m agent_sessions` plus
 the receiving host. Changing the installation path can leave obsolete handlers; see

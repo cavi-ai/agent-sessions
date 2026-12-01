@@ -46,17 +46,20 @@ class Machine(unittest.TestCase):
         self.data = self.root / "data"
         self.opencode = self.root / "xdg-data" / "opencode"
         self.opencode_config = self.root / "opencode-config"
+        self.pi_agent = self.root / "pi-agent"
         self.env = {**os.environ, "CODEX_HOME": str(self.codex),
                     "CLAUDE_CONFIG_DIR": str(self.claude),
                     "AGY_HOME": str(self.agy),
                     "AGY_CONFIG_DIR": str(self.agy_config),
                     "XDG_DATA_HOME": str(self.opencode.parent),
                     "OPENCODE_CONFIG_DIR": str(self.opencode_config),
+                    "PI_CODING_AGENT_DIR": str(self.pi_agent),
                     "AGENT_SESSIONS_DATA": str(self.data),
                     "PYTHONPATH": str(SRC) + os.pathsep + os.environ.get("PYTHONPATH", "")}
         for var in ("CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "CLAUDE_PID",
                     "ANTIGRAVITY_CONVERSATION_ID", "ANTIGRAVITY_AGENT",
-                    "ANTIGRAVITY_APP_DATA_DIR", "OPENCODE_SESSION_ID", "OPENCODE_DB"):
+                    "ANTIGRAVITY_APP_DATA_DIR", "OPENCODE_SESSION_ID", "OPENCODE_DB",
+                    "PI_SESSION_ID", "PI_SESSION_FILE", "PI_CODING_AGENT_SESSION_DIR"):
             self.env.pop(var, None)
         self.now = time.time()
         self.rows = []
@@ -1367,6 +1370,132 @@ class OpenCodeHostTests(Machine):
         self.assertEqual(plugin.read_text(), "export default {}\n")
 
 
+class PiHostTests(Machine):
+    """pi keeps one JSONL file per session: a header line, then tree entries."""
+
+    def pi_session(self, session_id, cwd, records=(), created=None, age=0):
+        created = self.now - 60 if created is None else created
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(created)) + ".000Z"
+        folder = self.pi_agent / "sessions" / ("--" + str(cwd).strip("/").replace("/", "-") + "--")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{stamp.replace(':', '-').replace('.', '-')}_{session_id}.jsonl"
+        header = {"type": "session", "version": 3, "id": session_id, "timestamp": stamp,
+                  "cwd": str(cwd)}
+        path.write_text("".join(json.dumps(r) + "\n" for r in [header, *records]))
+        os.utime(path, (self.now - age, self.now - age))
+        return path
+
+    @staticmethod
+    def message(role, content, **extra):
+        return {"type": "message", "id": "e1", "parentId": None,
+                "timestamp": "2026-12-01T00:00:00.000Z",
+                "message": {"role": role, "content": content, **extra}}
+
+    def tool_calls(self, *calls, stop="toolUse"):
+        return self.message("assistant", [
+            {"type": "toolCall", "id": f"call_{n}", "name": name, "arguments": arguments}
+            for n, (name, arguments) in enumerate(calls)], stopReason=stop)
+
+    def pi_hook(self, session_id, cwd, event="UserPromptSubmit", env=None, **extra):
+        output = self.run_tool("hook", "--host", "pi", env=env, stdin=json.dumps(
+            {"session_id": session_id, "cwd": str(cwd), "hook_event_name": event, **extra}))
+        if not output.strip():
+            return ""
+        return json.loads(output)["hookSpecificOutput"]["additionalContext"]
+
+    def test_discovers_pi_sessions_title_status_and_edited_files(self):
+        self.pi_session("pi-main-0001", self.repo, [
+            self.message("user", [{"type": "text", "text": "Fix the parser\nmore"}]),
+            {"type": "session_info", "id": "e2", "parentId": "e1", "name": "Parser fix"},
+            self.tool_calls(("write", {"path": str(self.repo / "b.txt"), "content": "x"}),
+                            ("read", {"path": str(self.repo / "c.txt")})),
+            self.message("toolResult", [{"type": "text", "text": "ok"}]),
+            self.tool_calls(("edit", {"path": "a.txt", "edits": []})),
+        ])
+        self.pi_session("pi-worker-0002", self.worktree, [
+            self.message("user", "Review the worktree"),
+            self.message("assistant", [{"type": "text", "text": "done"}], stopReason="stop"),
+        ])
+        self.pi_session("pi-old-0003", self.repo, age=7 * 86400)
+        broken = self.pi_session("pi-broken-0004", self.repo)
+        broken.write_text(json.dumps({"type": "message", "id": "pi-broken-0004"}) + "\n")
+        found = {s["id"]: s for s in json.loads(self.run_tool("--json", "list", "--host", "pi"))}
+        self.assertEqual(set(found), {"pi-main-0001", "pi-worker-0002"})
+        main, worker = found["pi-main-0001"], found["pi-worker-0002"]
+        self.assertEqual((main["host"], main["status"], main["title"], main["edited"]),
+                         ("pi", "running", "Parser fix",
+                          [str(self.repo / "b.txt"), str(self.repo / "a.txt")]))
+        self.assertEqual((worker["status"], worker["title"], worker["edited"]),
+                         ("idle", "Review the worktree", []))
+        peers = {s["id"]: s["overlap"]
+                 for s in json.loads(self.run_tool("--json", "who", str(self.repo)))["sessions"]}
+        self.assertEqual(peers["pi-main-0001"], ["a.txt"])
+        moved = self.root / "pi-sessions-elsewhere"
+        moved.mkdir()
+        found = self.run_tool("--json", "list", "--host", "pi",
+                              env={**self.env, "PI_CODING_AGENT_SESSION_DIR": str(moved)})
+        self.assertEqual(json.loads(found), [])
+
+    def test_pi_hook_delivers_messages_once_with_peer_context(self):
+        self.pi_session("pi-worker-0001", self.worktree)
+        self.run_tool("send", "pi-worker-0001", "check security", "--session", "codex-main-0001")
+        self.assertEqual(self.pi_hook("pi-worker-0001", self.worktree, "PreToolUse"), "")
+        delivered = self.pi_hook("pi-worker-0001", self.worktree)
+        self.assertIn("check security", delivered)
+        self.assertIn("claude-0006", delivered)
+        self.assertNotIn("check security",
+                         self.pi_hook("pi-worker-0001", self.worktree, "PostToolUse"))
+
+    def test_pi_partner_invitation_reaches_only_a_newer_session_and_connects(self):
+        self.pi_session("pi-before-0001", self.worktree, created=self.now - 3600)
+        pair = json.loads(self.run_tool("partner", "pi", str(self.worktree), "Audit worktree",
+                                        "--session", "codex-main-0001"))
+        self.assertEqual((pair["partner"]["host"], pair["status"]), ("pi", "waiting"))
+        self.assertNotIn(pair["id"], self.pi_hook("pi-before-0001", self.worktree))
+        # pi writes a new session file after the first reply, so SessionStart records the start.
+        self.assertIn(pair["id"], self.pi_hook("pi-after-0002", self.worktree, "SessionStart",
+                                               source="startup"))
+        self.pi_session("pi-after-0002", self.worktree, created=time.time())
+        connected = json.loads(self.run_tool("partner", "connect", pair["id"], env={
+            **self.env, "PI_SESSION_ID": "pi-after-0002"}))
+        self.assertEqual((connected["status"], connected["partner"]["id"]),
+                         ("connected", "pi-after-0002"))
+
+    def test_pi_environment_session_id_wins_inside_another_host(self):
+        self.pi_session("pi-env-0001", self.worktree)
+        self.run_tool("send", "pi-env-0001", "hello pi", "--session", "codex-main-0001")
+        fake_bin = self.root / "fake-ps-pi"
+        fake_bin.mkdir()
+        (fake_bin / "ps").write_text("#!/bin/sh\necho '1 pi'\n")
+        (fake_bin / "ps").chmod(0o755)
+        env = {**self.env, "PATH": str(fake_bin) + os.pathsep + os.environ.get("PATH", ""),
+               "CODEX_THREAD_ID": "codex-main-0001", "PI_SESSION_ID": "pi-env-0001"}
+        inbox = json.loads(self.run_tool("--json", "inbox", env=env))
+        self.assertEqual([m["text"] for m in inbox], ["hello pi"])
+
+    def test_configure_pi_writes_extension_checks_it_and_removes_only_its_own(self):
+        extension = self.pi_agent / "extensions" / "agent-sessions.ts"
+        preview = json.loads(self.run_tool("configure", "pi", "--dry-run"))
+        self.assertEqual(preview["extension"], str(extension.resolve()))
+        self.assertEqual(preview["command"][-3:], ["hook", "--host", "pi"])
+        self.assertIn(json.dumps(preview["command"]), preview["source"])
+        self.assertFalse(self.pi_agent.exists())
+        self.assertIn("/reload", self.run_tool("configure", "pi"))
+        self.assertEqual(extension.read_text(), preview["source"])
+        status = json.loads(self.run_tool("--json", "configure", "pi", "--check"))
+        self.assertEqual((status["installed"], status["missing"]), (True, []))
+        self.assertEqual(sorted(status["events"]),
+                         ["PostToolUse", "PreToolUse", "SessionStart", "UserPromptSubmit"])
+        self.run_tool("configure", "pi", "--remove")
+        self.assertFalse(extension.exists())
+        extension.write_text("export default function () {}\n")
+        refused = subprocess.run([*TOOL_CMD, "configure", "pi"], env=self.env,
+                                 capture_output=True, text=True, timeout=30, check=False)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn("refusing to replace", refused.stderr)
+        self.assertEqual(extension.read_text(), "export default function () {}\n")
+
+
 class HardeningRegressionTests(Machine):
     def test_claude_whitespace_prompt_and_non_dict_jsonl_records_do_not_crash(self):
         project = self.claude / "projects" / "-whitespace"
@@ -1453,7 +1582,8 @@ class HardeningRegressionTests(Machine):
         )
         self.assertEqual(before.returncode, 1)
         items = json.loads(before.stdout)
-        self.assertEqual([item["host"] for item in items], ["codex", "claude", "agy", "opencode"])
+        self.assertEqual([item["host"] for item in items],
+                         ["codex", "claude", "agy", "opencode", "pi"])
         self.assertTrue(all(not item["installed"] for item in items))
 
         self.run_tool("configure", "all")

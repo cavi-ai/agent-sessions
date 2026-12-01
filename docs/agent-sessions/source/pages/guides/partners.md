@@ -20,10 +20,11 @@ and Antigravity (`agy`).
 ```sh
 agent-sessions partner claude /path/to/project 'Review the parser'
 agent-sessions partner agy /path/to/project 'Review the parser'
+agent-sessions partner pi /path/to/project 'Review the parser'
 ```
 
 This saves a pair in `waiting` state and queues an invitation. It does not launch
-the host. Start a new Claude or Antigravity (`agy`) session under that directory
+the host. Start a new Claude, Antigravity (`agy`) or pi session under that directory
 with the hooks installed. The invitation supplies this connection command:
 
 ```sh

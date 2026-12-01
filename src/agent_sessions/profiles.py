@@ -18,7 +18,8 @@ LIMIT = 2 * 1024 * 1024
 REQUIRED = {'codex': ('.codex/config.toml',),
             'claude': ('.claude/settings.local.json', '.mcp.json'),
             'agy': ('.agents/settings.json', '.agents/mcp_config.json'),
-            'opencode': ('opencode.json',)}
+            'opencode': ('opencode.json',),
+            'pi': ('.pi/settings.json',)}
 HOST_ALIASES = {'antigravity': 'agy'}
 AGENT_FILE_RE = re.compile(r'^\.agents/agents/([A-Za-z0-9][A-Za-z0-9_-]{0,63})(?:/agent)?\.md$')
 SESSION_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$')
@@ -439,7 +440,12 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
         if prompt is not None:
             command += [f'--prompt={prompt}']
         return command
-    if profile['host'] == 'codex':
+    if profile['host'] == 'pi':
+        # pi reads the pinned .pi/settings.json once the user trusts the project in pi.
+        command = ['pi']
+        if session_id:
+            command += ['--session', session_id]
+    elif profile['host'] == 'codex':
         command = ['codex', *codex_overrides(profile)]
         if session_id:
             command += ['resume', session_id]

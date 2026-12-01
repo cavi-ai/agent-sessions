@@ -31,6 +31,7 @@ HOST_ENV_VARS = (
     "ANTIGRAVITY_APP_DATA_DIR",
     "OPENCODE_SESSION_ID",
     "OPENCODE_DB",
+    "PI_SESSION_ID",
 )
 
 
@@ -72,6 +73,7 @@ class PartnersHardeningTests(unittest.TestCase):
                 "AGY_CONFIG_DIR": str(self.root / "agy-config"),
                 "XDG_DATA_HOME": str(self.root / "xdg-data"),
                 "OPENCODE_CONFIG_DIR": str(self.root / "opencode-config"),
+                "PI_CODING_AGENT_DIR": str(self.root / "pi-agent"),
                 "AGENT_SESSIONS_DATA": str(self.data_dir),
                 "PYTHONPATH": str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", ""),
             }
