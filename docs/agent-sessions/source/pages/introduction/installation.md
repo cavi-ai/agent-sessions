@@ -4,7 +4,7 @@
 
 - Python 3.9 or newer and Git.
 - macOS or Linux. Windows is not supported because queue storage uses POSIX locks.
-- Codex, Claude Code, Antigravity (`agy`), or OpenCode installed separately for the sessions you want to use.
+- Codex, Claude Code, Antigravity (`agy`), OpenCode, or pi installed separately for the sessions you want to use.
 
 Python 3.9 and 3.10 also need `tomli`; package installation resolves it automatically.
 The CLI does not install the hosts or sign in to their accounts.
@@ -92,9 +92,9 @@ agent-sessions configure codex --remove
 agent-sessions configure claude --remove
 ```
 
-For installations with Antigravity or OpenCode hooks, also run
-`agent-sessions configure agy --remove` and `agent-sessions configure opencode --remove`
-before uninstalling. Then remove the CLI:
+For installations with Antigravity, OpenCode or pi hooks, also run
+`agent-sessions configure agy --remove`, `agent-sessions configure opencode --remove`
+and `agent-sessions configure pi --remove` before uninstalling. Then remove the CLI:
 
 ```sh
 uv tool uninstall agent-sessions

@@ -62,7 +62,7 @@ def _build_parser():
     parser = argparse.ArgumentParser(
         prog="agent-sessions",
         description=(
-            "List active Codex, Claude Code, Antigravity, and OpenCode sessions, "
+            "List active Codex, Claude Code, Antigravity, OpenCode, and pi sessions, "
             "find sessions sharing a repository, and pass messages between them."
         ),
     )
@@ -106,7 +106,7 @@ def _build_parser():
     checking = sub.add_parser("status", help="whether a message is pending, received or claimed")
     checking.add_argument("message_id")
     hooking = sub.add_parser(
-        "hook", help="read a Codex, Claude Code, Antigravity, or OpenCode hook payload"
+        "hook", help="read a Codex, Claude Code, Antigravity, OpenCode, or pi hook payload"
     )
     hooking.add_argument("--host", choices=paths.HOST_CHOICES, help="receiving host")
     configuring = sub.add_parser("configure", help="install or remove hooks, preserving settings")
@@ -427,6 +427,8 @@ def _main(argv=None):
                         print(
                             "Run `opencode reload` to apply the plugin change to the running service."
                         )
+                    if target == "pi":
+                        print("Run /reload in open pi sessions to apply the extension change.")
             if args.dry_run or args.json:
                 print(json.dumps(results, indent=2))
             return 0
@@ -439,6 +441,8 @@ def _main(argv=None):
                 print("Review and trust the hooks in Codex Settings > Hooks or CLI /hooks.")
             if args.host == "opencode":
                 print("Run `opencode reload` to apply the plugin change to the running service.")
+            if args.host == "pi":
+                print("Run /reload in open pi sessions to apply the extension change.")
         return 0
 
     if args.command == "hook":

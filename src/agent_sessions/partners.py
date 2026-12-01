@@ -218,7 +218,7 @@ def _ambiguity_error(role, session_id, matches):
 
 
 def create_partner(host, directory, brief, caller_id, found, project_id=None, profile_id=None):
-    """Persist a native Codex creation request or a Claude/Antigravity/OpenCode path invitation."""
+    """Persist a native Codex creation request or a Claude/Antigravity/OpenCode/pi invitation."""
     host = profiles.normalize_host(host)
     if host not in paths.HOSTS:
         raise ValueError(f"unsupported partner host: {host}")

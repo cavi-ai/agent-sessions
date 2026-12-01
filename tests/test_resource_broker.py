@@ -122,6 +122,7 @@ class ResourceBrokerTests(unittest.TestCase):
         clean_env = {k: v for k, v in os.environ.items() if k not in (
             'CODEX_THREAD_ID', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID',
             'ANTIGRAVITY_CONVERSATION_ID', 'ANTIGRAVITY_AGENT', 'OPENCODE_SESSION_ID',
+            'PI_SESSION_ID',
         )}
         nested_env = {
             **clean_env,

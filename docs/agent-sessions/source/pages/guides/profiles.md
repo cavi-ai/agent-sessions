@@ -13,6 +13,7 @@ Put the intended native settings in the worker directory before creating a profi
 | Codex | `.codex/config.toml` |
 | Claude Code | `.claude/settings.local.json` and `.mcp.json` |
 | Antigravity (`agy` / `antigravity`) | `.agents/settings.json` and `.agents/mcp_config.json` (optional `.agents/agents/<name>/agent.md` or `.agents/agents/<name>.md`) |
+| pi | `.pi/settings.json` |
 
 Pin the directory, using a short profile name:
 
@@ -20,6 +21,7 @@ Pin the directory, using a short profile name:
 agent-sessions profile create codex /path/to/worker modeler
 agent-sessions profile create claude /path/to/worker reviewer
 agent-sessions profile create agy /path/to/worker auditor
+agent-sessions profile create pi /path/to/worker tester
 ```
 
 For Antigravity, if `.agents/agents/<name>/agent.md` or `.agents/agents/<name>.md`
@@ -246,7 +248,9 @@ configurations.
 
 ## What the launcher preserves
 
-All three hosts use their configured model and native permission settings.
+All hosts use their configured model and native permission settings. pi
+launches as `pi` (with `--session ID` on resume) in the worker directory and
+reads the pinned `.pi/settings.json` once the project is trusted in pi.
 Claude launches repeat the settings and MCP file paths with
 `--strict-mcp-config`. Codex repeats the pinned `model`,
 `model_reasoning_effort`, app, feature, MCP, plugin and skill settings as native
