@@ -35,6 +35,8 @@ Only sessions that start after the invitation was created receive it. Resuming o
 compacting an already running session does not make it eligible. The first valid
 connection claims the invitation and replies `ready` to the caller; later sessions
 no longer receive it. Use `partner connect`, not plain `claim`, for invitations.
+An invitation nobody connects within 24 hours expires and stops reaching new
+sessions; `partner connect PAIR_ID` still connects the pair afterwards.
 
 ## Create a Codex partner
 
