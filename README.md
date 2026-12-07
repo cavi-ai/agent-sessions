@@ -4,7 +4,7 @@ Run a team of specialized agents from one focused main session.
 
 ![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](assets/agent-sessions-hero.png)
 
-[![Release](https://img.shields.io/badge/release-v0.5.0-blue)](https://github.com/cavi-ai/agent-sessions/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.5.1-blue)](https://github.com/cavi-ai/agent-sessions/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Give each worker a focused brief, a pinned toolset, and its own session.
@@ -49,7 +49,7 @@ See [the full results and worker profiles](docs/agent-sessions/source/pages/guid
 Requires Python 3.9+, Git, and macOS or Linux.
 
 ```sh
-uv tool install git+https://github.com/cavi-ai/agent-sessions.git@v0.5.0
+uv tool install git+https://github.com/cavi-ai/agent-sessions.git@v0.5.1
 ```
 
 To work from an editable checkout, run:
