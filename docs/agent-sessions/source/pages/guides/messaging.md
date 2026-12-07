@@ -39,7 +39,10 @@ agent-sessions send /path/to/project 'Check the parser'
 ```
 
 Directory messages exclude their sender. They reach each session under the path
-once until claimed. Use session delivery for a brief intended for one worker.
+once until claimed. A directory message left unclaimed for 24 hours expires on the
+next `inbox`, hook delivery, `status` or `claim`: later sessions no longer receive
+it, `status` reports `expired`, and `claim` fails. Use session delivery for a brief
+intended for one worker.
 
 ## Understand message state
 
@@ -48,6 +51,7 @@ once until claimed. Use session delivery for a brief intended for one worker.
 | `pending` | No session has received the message | Wait for a hook or run `inbox` in the recipient |
 | `received` | A hook or `inbox` showed it to one or more sessions | Claim it before taking the work |
 | `claimed` | One session reserved it and removed it from the queue | Inspect the holder with `status`; coordinate with that session |
+| `expired` | A directory message went unclaimed for 24 hours | Send it again if the work is still open |
 
 Preview without marking messages received:
 
