@@ -8,6 +8,7 @@ python3 -m venv .venv
 python -m pip install -e '.[dev]'
 ruff check .
 python -m unittest discover -s tests
+python examples/two_way.py
 python -m scripts.docs.build
 python -m scripts.docs.verify
 python -m build
@@ -27,6 +28,17 @@ gitleaks dir --redact .
 ```
 
 Open pull requests with a description of the behavior change and relevant test results.
+
+## Check the installed command
+
+The example uses temporary host records and a separate message directory. It
+does not read the developer's host history or configure native hooks. It checks
+Codex-to-Claude and Claude-to-Codex sends, receipts, claims and acknowledgments.
+The test suite runs the example through the public CLI as a regression check.
+
+After building a wheel, install it in a separate virtual environment and run the
+same example with `--cli /absolute/path/to/agent-sessions`. This exercises the
+installed entry point rather than importing the source modules.
 
 ## Documentation
 
