@@ -360,6 +360,8 @@ def _main(argv=None):
         print(
             json.dumps(result, indent=2)
             if args.json
+            else f"{result['id']} expired unclaimed at {result.get('expired_at')}"
+            if result["state"] == "expired"
             else f"{result['id']} {result['state']}: "
             + ", ".join(result.get("received_by") or [result.get("claimed_by") or "nobody yet"])
         )

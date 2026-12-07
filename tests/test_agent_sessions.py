@@ -8,6 +8,7 @@ import tempfile
 import time
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -595,7 +596,8 @@ class ClaimTests(Machine):
         legacy.mkdir()
         message = {
             "id": "before-upgrade", "path": str(old_path), "from": "peer",
-            "from_id": "codex-main-0001", "at": "2026-01-01T00:00:00Z",
+            "from_id": "codex-main-0001",
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "text": "queued before the upgrade",
         }
         (old_queue / "before-upgrade.json").write_text(json.dumps(message))
@@ -642,8 +644,9 @@ class ClaimTests(Machine):
                 legacy = folder / (name + ".jsonl")
                 routing = ({"to": "claude-0006"} if kind == "inbox" else
                            {"path": str(self.worktree)})
+                sent = datetime.now(timezone.utc).isoformat(timespec="seconds")
                 messages = [{"id": mid, "text": mid, "from": "peer", "from_id": "peer-0010",
-                             "at": "2026-01-01T00:00:00Z", **routing}
+                             "at": sent, **routing}
                             for mid in ("old-seen", "still-pending")]
                 legacy.write_text("".join(json.dumps(m) + "\n" for m in messages))
                 env = {**self.env, "AGENT_SESSIONS_DATA": str(data)}
@@ -719,6 +722,35 @@ class ClaimTests(Machine):
         replies = json.loads(self.run_tool("--json", "inbox", "--session", "codex-main-0001"))
         self.assertEqual([(m["from_id"], m["text"].split(":")[0]) for m in replies],
                          [("claude-0006", "ready")])
+
+    def backdate(self, message_id, hours):
+        for path in (self.data / "queue").glob(f"p-*/new/{message_id}.json"):
+            message = json.loads(path.read_text())
+            sent = datetime.now(timezone.utc) - timedelta(hours=hours)
+            path.write_text(json.dumps({**message, "at": sent.isoformat(timespec="seconds")}))
+
+    def test_an_unclaimed_directory_message_expires_instead_of_reaching_new_sessions(self):
+        message = self.path_message("Stale brief")
+        self.assertIn(message, self.hook("claude-0006"))
+        self.backdate(message, 25)
+        self.assertEqual(self.hook("later-session-0010"), "")
+        status = json.loads(self.run_tool("--json", "status", message))
+        self.assertEqual(status["state"], "expired")
+        claimed = self.claim(message, "claude-0006")
+        self.assertNotEqual(claimed.returncode, 0)
+        self.assertIn("expired", claimed.stderr)
+        self.assertEqual(list((self.data / "queue").glob(f"p-*/new/{message}.json")), [])
+
+    def test_an_expired_invitation_stops_reaching_new_sessions_and_the_pair_still_connects(self):
+        pair = json.loads(self.run_tool("partner", "claude", str(self.worktree), "Partner brief",
+                                       "--session", "codex-main-0001"))
+        invitation = next((self.data / "queue").glob("p-*/new/*.json")).stem
+        self.backdate(invitation, 25)
+        self.assertNotIn("Partner brief", self.hook("new-claude-0011", "SessionStart", "claude"))
+        recipient = {**self.env, "CLAUDE_CODE_SESSION_ID": "claude-0006"}
+        connected = json.loads(self.run_tool("partner", "connect", pair["id"], env=recipient))
+        self.assertEqual((connected["status"], connected["partner"]["id"]),
+                         ("connected", "claude-0006"))
 
 
 class HookSetupTests(Machine):
