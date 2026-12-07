@@ -72,6 +72,17 @@ are installed. If you need a checkout, clone `https://github.com/cavi-ai/agent-s
 and select the desired revision before installing. See [Contributing](https://github.com/cavi-ai/agent-sessions/src/branch/main/CONTRIBUTING.md)
 for development checks.
 
+To check the CLI before configuring hooks, run the isolated example from the
+checkout:
+
+```sh
+python3 examples/two_way.py
+```
+
+It uses synthetic host records and temporary message storage. It sends, receives
+and claims a brief in each direction and checks both acknowledgments. Native hosts
+and their hooks are not started.
+
 ## Update or remove
 
 For an installation managed by uv, reinstall with the desired tag or ref to select
