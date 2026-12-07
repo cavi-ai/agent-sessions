@@ -72,6 +72,7 @@ and remain until removed by the user.
 | `queue/<key>/cur/` | Session messages already received and still claimable |
 | `receipts/<message-id>/` | Per-session receipts for directory messages |
 | `claimed/` | Claimed messages and received replies |
+| `expired/` | Directory messages and invitations that went unclaimed for 24 hours |
 | `pairs/` | Partner endpoints and pending creation or launch requests |
 | `profiles/` | Pinned configuration identities and hashes |
 | `bindings/` | Native session profile checks |
@@ -79,7 +80,8 @@ and remain until removed by the user.
 
 Queue keys route messages to a session or directory. Use `inbox`, `claim` and
 `status` instead of moving message files manually. A directory message remains
-available to later sessions until claimed.
+available to later sessions until claimed or until it expires 24 hours after it
+was sent.
 
 Earlier JSONL inboxes migrate on first receipt. Migration preserves legacy delivery
 records and stops before publishing messages if a state file is unreadable. Do not
