@@ -1,6 +1,6 @@
 {
   "name": "agent-sessions",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Coordinate local agent sessions with scoped workers and queued handoffs.",
   "author": {
     "name": "CAVI AI"
