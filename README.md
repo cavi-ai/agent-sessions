@@ -81,6 +81,10 @@ to connect existing workers or prepare new ones. For shared native resources,
 integrate the [resource client](docs/agent-sessions/source/pages/guides/resources.md)
 with your supervising harness.
 
+To try the queue without native hosts, run the [isolated two-way example](examples/README.md)
+from a checkout. It uses synthetic session records and a temporary queue, checks
+both claims and replies, and removes its data on exit.
+
 [Installation and upgrades](docs/agent-sessions/source/pages/introduction/installation.md) ·
 [Complete quickstart](docs/agent-sessions/source/pages/introduction/quickstart.md)
 

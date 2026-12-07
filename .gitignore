@@ -27,3 +27,4 @@ dist/
 .superpowers/
 docs/superpowers/
 /docs/agent-sessions/v*/
+.cursor/
