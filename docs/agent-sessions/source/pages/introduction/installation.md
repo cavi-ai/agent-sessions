@@ -37,7 +37,7 @@ Use the installed CLI from the same environment when configuring hooks.
 
 ## Install the plugin
 
-The [Cavi marketplace](https://github.com/cavi-ai/plugins/blob/main/catalog.json)
+The [Cavi marketplace](https://github.com/cavi-ai/plugins/src/branch/main/catalog.json)
 lists Agent Sessions for Claude Code and Codex. Add the marketplace and install
 the skill using the commands for your host:
 
@@ -69,7 +69,7 @@ python -m pip install -e '.[dev]'
 
 You can also run `PYTHONPATH=src python3 -m agent_sessions` from the checkout once its dependencies
 are installed. If you need a checkout, clone `https://github.com/cavi-ai/agent-sessions.git`
-and select the desired revision before installing. See [Contributing](https://github.com/cavi-ai/agent-sessions/blob/main/CONTRIBUTING.md)
+and select the desired revision before installing. See [Contributing](https://github.com/cavi-ai/agent-sessions/src/branch/main/CONTRIBUTING.md)
 for development checks.
 
 ## Update or remove
