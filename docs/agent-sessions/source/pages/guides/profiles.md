@@ -53,8 +53,9 @@ agent-sessions profile launch PROFILE_ID --pair PAIR_ID
 Use `partner claude` for a Claude profile or `partner agy` for an Antigravity
 profile. Profiled partners return a guarded
 launch command rather than an ordinary app creation request or path invitation.
-Run the launch once. The bootstrap connects the session before receiving the work;
-the requested task remains in the pair's `brief` until the caller sends it.
+Run the launch once. The bootstrap connects the session before receiving the work:
+a successful connection returns the pair's `brief`, which the worker carries out,
+and a failed connection starts no work.
 
 The hooks must be installed and trusted, including `PreToolUse`. Connection
 requires the matching hook-recorded profile binding.

@@ -150,8 +150,8 @@ Additional relative configuration/skill files use `--file PATH`.
 Pass `--profile PROFILE_ID` to `partner codex`, `partner claude`, `partner agy`, `partner opencode`, or `partner pi`.
 A profiled partner returns a `profile launch` command instead of a broad native creation
 request. Run the exact returned command once; an uncertain launch remains pending.
-The bootstrap only connects and reports its result. After connection succeeds,
-send the saved pair `brief` through the host's authorized follow-up or inbox route.
+The bootstrap connects first. A successful connection returns the saved pair `brief`,
+which the worker carries out; a failed connection starts no work. Do not send the brief again.
 Use `partner resume PAIR_ID` to reopen the same worker with its configuration.
 `--dry-run` shows launch/resume arguments without starting a host. For `agy`,
 `profile launch` and `partner resume` also support `--print 'PROMPT'`, `--headless`,
