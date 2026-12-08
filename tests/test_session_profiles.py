@@ -818,6 +818,18 @@ config = [{name = "painter", enabled = false}]
         with self.assertRaises(session_profiles.ProfileError):
             session_profiles.binding(self.data, '../escape')
 
+    def test_opencode_first_turn_names_the_pinned_agent_and_model(self):
+        from agent_sessions import profiles as session_profiles
+        _, config = self.profile('opencode')
+        config.write_text('{"model": "local/coder", "default_agent": "editor"}\n')
+        pinned = session_profiles.capture('opencode', self.worktree, 'pinned')
+        self.assertEqual(session_profiles.argv(pinned, prompt='--connect first'),
+                         ['opencode', 'run', '--standalone', '--agent', 'editor',
+                          '--model', 'local/coder', '--', '--connect first'])
+        self.assertEqual(session_profiles.argv(pinned), ['opencode', '--standalone'])
+        self.assertEqual(session_profiles.argv(pinned, session_id='ses_worker0001'),
+                         ['opencode', '--standalone', '--session', 'ses_worker0001'])
+
     def test_opencode_profile_validates_json_and_escapes_dash_prompt(self):
         from agent_sessions import profiles as session_profiles
         profile, config = self.profile('opencode')

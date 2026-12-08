@@ -57,6 +57,10 @@ Run the launch once. The bootstrap connects the session before receiving the wor
 a successful connection returns the pair's `brief`, which the worker carries out,
 and a failed connection starts no work.
 
+An OpenCode profile whose `opencode.json` sets `default_agent` or `model` runs that
+first turn with `opencode run`, naming the agent and model, and the command exits when
+the turn ends. `partner resume` opens the same session in the terminal UI.
+
 The hooks must be installed and trusted, including `PreToolUse`. Connection
 requires the matching hook-recorded profile binding.
 

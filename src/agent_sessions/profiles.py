@@ -434,6 +434,15 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
         if not isinstance(opencode_cfg, dict):
             raise ProfileError('opencode.json must be a JSON object')
         # A private server inherits the launch environment, so its hooks see the profile marker.
+        pinned = []
+        for flag, key in (('--agent', 'default_agent'), ('--model', 'model')):
+            value = opencode_cfg.get(key)
+            if isinstance(value, str) and value:
+                pinned += [flag, value]
+        if prompt is not None and not session_id and pinned:
+            # The terminal UI can send a first prompt before its server has loaded the
+            # configuration and then picks another model, so the first turn names both.
+            return ['opencode', 'run', '--standalone', *pinned, '--', prompt]
         command = ['opencode', '--standalone']
         if session_id:
             command += ['--session', session_id]
