@@ -322,6 +322,22 @@ config = [{name = "painter", enabled = false}]
         self.assertNotIn(brief,pair['invitation'])
         self.assertIn('connect',pair['invitation'])
 
+    def test_profile_launch_leads_the_worker_to_its_work_through_a_successful_connection(self):
+        profile, _ = self.profile()
+        brief = 'Author a distinctive terrain mesh'
+        pair = json.loads(self.run_tool('partner', 'codex', str(self.worktree), brief,
+                                       '--profile', profile['id'], '--session', 'codex-main-0001'))
+        launch = json.loads(self.run_tool('profile', 'launch', profile['id'],
+                                         '--pair', pair['id'], '--dry-run'))
+        prompt = launch['argv'][-1]
+        self.assertNotIn(brief, prompt)
+        self.assertIn('`brief`', prompt)
+        self.assertNotIn('wait for the caller', prompt)
+        self.assertEqual(self.hook_for(profile).returncode, 0)
+        connected = json.loads(self.run_tool('partner', 'connect', pair['id'], 'codex-sub-0002',
+                                            '--session', 'codex-main-0001'))
+        self.assertEqual(connected['brief'], brief)
+
     def test_connect_requires_the_matching_profile_start_receipt(self):
         profile, _ = self.profile()
         pair = json.loads(self.run_tool('partner', 'codex', str(self.worktree), 'Check a.txt',

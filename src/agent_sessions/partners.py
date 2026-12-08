@@ -259,11 +259,12 @@ def create_partner(host, directory, brief, caller_id, found, project_id=None, pr
     path = paths.pair_path(pair["id"])
     if profile_id:
         bootstrap = (
-            f"Register this partner session only. Pair: {pair['id']}. "
+            f"Register this partner session first. Pair: {pair['id']}. "
             f"Caller: {caller['host']} {caller_id}. Work in {root}.\n"
             f"Connect with:\n{command}\n"
-            "Report the connection result, then wait for the caller to send work. "
-            "Do not start other work if connection fails."
+            "When the connection succeeds, its result holds your work in the `brief` field: "
+            "carry it out, then report to the caller. "
+            "Do not start any work if the connection fails."
         )
         pair.update(
             profile=profile_id,
