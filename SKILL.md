@@ -156,6 +156,8 @@ Use `partner resume PAIR_ID` to reopen the same worker with its configuration.
 `--dry-run` shows launch/resume arguments without starting a host. For `agy`,
 `profile launch` and `partner resume` also support `--print 'PROMPT'`, `--headless`,
 and `--output-format text|json|stream-json` (not combinable with initial `--pair`).
+An OpenCode profile whose `opencode.json` sets `default_agent` or `model` runs its
+first turn with `opencode run`, naming them, and exits when the turn ends.
 
 Manual profile launch/resume requires updated hooks installed and trusted by the host,
 including `PreToolUse`. Bound-profile mismatches fail closed before prompts/supported
