@@ -2,9 +2,9 @@
 
 Run a team of specialized agents from one focused main session.
 
-![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](assets/agent-sessions-hero.png)
+![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](https://cavi-ai.xyz/docs-assets/agent-sessions/ab9070ee10d32d790d4def79f01764a238be74bf/assets/agent-sessions-hero.png)
 
-[![Release](https://img.shields.io/badge/release-v0.5.1-blue)](https://github.com/cavi-ai/agent-sessions/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.5.1-blue)](https://cavi-ai.xyz/products/agent-sessions/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Give each worker a focused brief, a pinned toolset, and its own session.
@@ -46,10 +46,10 @@ See [the full results and worker profiles](docs/agent-sessions/source/pages/guid
 
 ## Get started
 
-Requires Python 3.9+, Git, and macOS or Linux.
+Requires Python 3.9+ and macOS or Linux.
 
 ```sh
-uv tool install git+https://github.com/cavi-ai/agent-sessions.git@v0.5.1
+uv tool install cavi-agent-sessions
 ```
 
 To work from an editable checkout, run:
@@ -117,7 +117,7 @@ and launch context.
 
 ## Documentation and help
 
-[Full documentation](https://github.com/cavi-ai/agent-sessions/src/branch/main/docs/agent-sessions/source/pages) ·
+[Full documentation](https://cavi-ai.xyz/docs/agent-sessions/) ·
 [Overview](docs/agent-sessions/source/pages/introduction/overview.md)
 
 - [Messaging and claims](docs/agent-sessions/source/pages/guides/messaging.md)
@@ -127,7 +127,7 @@ and launch context.
 - [CLI reference](docs/agent-sessions/source/pages/reference/cli.md) and [configuration](docs/agent-sessions/source/pages/reference/configuration.md)
 - [Troubleshooting](docs/agent-sessions/source/pages/guides/troubleshooting.md)
 - [Version and support](docs/agent-sessions/source/pages/release/version-and-support.md)
-- [Report an issue](https://github.com/cavi-ai/agent-sessions/issues) or [contribute](CONTRIBUTING.md)
+- [Report an issue](https://cavi-ai.xyz/about/) or [contribute](CONTRIBUTING.md)
 
 ## License
 
