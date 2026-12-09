@@ -6,7 +6,7 @@ description: Use before changing a repository that another Claude, Codex, Antigr
 # agent-sessions
 
 Install the Agent Sessions CLI separately and use `agent-sessions` for these commands.
-See the [installation guide](https://github.com/cavi-ai/agent-sessions/src/branch/main/docs/agent-sessions/source/pages/introduction/installation.md).
+See the [installation guide](https://cavi-ai.xyz/docs/agent-sessions/introduction/installation/).
 
 - Start coordinated work with `agent-sessions inbox`. For shared projects or heavy tests, find existing peers before creating a partner:
 
@@ -52,7 +52,7 @@ verified cleanup evidence. Unknown outcomes keep the reservation. One peer
 message may settle test order or divide shards among open sessions. Avoid
 repeated waiting, started, released or status messages. Do not bypass a broker.
 
-Read [queued resources](https://github.com/cavi-ai/agent-sessions/src/branch/main/docs/agent-sessions/source/pages/guides/resources.md) for
+Read [queued resources](https://cavi-ai.xyz/docs/agent-sessions/guides/resources/) for
 request identity, FIFO admission, lease generations and scoped terminal events.
 Use peer messages for an actual decision or necessary source-ownership handoff.
 Do not turn resource bookkeeping or acknowledgements into model turns.

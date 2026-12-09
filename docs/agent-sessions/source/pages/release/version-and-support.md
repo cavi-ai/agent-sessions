@@ -41,10 +41,9 @@ For a bug report, include the CLI command, relevant host and Python versions, an
 a minimal reproduction with synthetic data. Remove session titles, personal paths,
 message contents and account information that are not needed to explain the issue.
 
-Use [issues](https://github.com/cavi-ai/agent-sessions/issues) for ordinary
-bugs. Report vulnerabilities privately through the
-[security policy](https://github.com/cavi-ai/agent-sessions/src/branch/main/SECURITY.md).
+Send ordinary bugs to the [contact address](https://cavi-ai.xyz/about/). Report
+vulnerabilities privately through the [security policy](https://cavi-ai.xyz/security/).
 
 ## License
 
-MIT. See [LICENSE](https://github.com/cavi-ai/agent-sessions/src/branch/main/LICENSE).
+MIT. The `LICENSE` file ships with the package.

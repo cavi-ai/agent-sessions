@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-sessions"
+name = "cavi-agent-sessions"
 version = "0.5.1"
 description = "Local session discovery and messaging for Codex, Claude Code, Antigravity, OpenCode, and pi"
 readme = "README.md"
@@ -20,9 +20,9 @@ classifiers = [
 ]
 
 [project.urls]
-Source = "https://github.com/cavi-ai/agent-sessions"
-Documentation = "https://github.com/cavi-ai/agent-sessions/src/branch/main/docs/agent-sessions/source/pages/introduction/overview.md"
-Issues = "https://github.com/cavi-ai/agent-sessions/issues"
+Homepage = "https://cavi-ai.xyz/products/agent-sessions/"
+Documentation = "https://cavi-ai.xyz/docs/agent-sessions/"
+Issues = "https://cavi-ai.xyz/about/"
 
 [project.scripts]
 agent-sessions = "agent_sessions.cli:main"
