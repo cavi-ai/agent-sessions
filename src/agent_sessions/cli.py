@@ -8,7 +8,7 @@ import os
 import sqlite3
 import sys
 
-from . import hooks, hosts, partners, paths, profiles, queue
+from . import hooks, hosts, partners, paths, profiles, queue, templates
 
 
 def resource_parser(sub):
@@ -135,15 +135,50 @@ def _build_parser():
     launching_profile.add_argument("--pair", help="pending profile partner id")
     launching_profile.add_argument("--dry-run", action="store_true")
     launching_profile.add_argument(
-        "-p", "--print", dest="print_prompt", help="single prompt for headless execution (agy)"
+        "-p",
+        "--print",
+        dest="print_prompt",
+        help="single prompt for headless execution (agy, codex, claude)",
     )
     launching_profile.add_argument(
-        "--headless", action="store_true", help="run in non-interactive headless mode (agy)"
+        "--headless",
+        action="store_true",
+        help="run in non-interactive headless mode (agy, codex, claude)",
     )
     launching_profile.add_argument(
         "--output-format",
         choices=("text", "json", "stream-json"),
         help="output format for headless mode (agy)",
+    )
+    templating = sub.add_parser(
+        "template", help="role templates: host, model, effort and persona for a profile"
+    )
+    template_actions = templating.add_subparsers(dest="template_action", required=True)
+    template_actions.add_parser("list", help="merged stock and user templates")
+    showing_template = template_actions.add_parser("show", help="one template with its persona")
+    showing_template.add_argument("name")
+    setting_template = template_actions.add_parser(
+        "set", help="override template fields in the user config; an empty value clears one"
+    )
+    setting_template.add_argument("name")
+    setting_template.add_argument("--host", help="claude, codex or agy")
+    setting_template.add_argument("--model")
+    setting_template.add_argument("--effort", help=", ".join(templates.EFFORTS))
+    setting_template.add_argument("--description")
+    persona = setting_template.add_mutually_exclusive_group()
+    persona.add_argument("--persona", help="system prompt text")
+    persona.add_argument("--persona-file", help="UTF-8 file holding the system prompt")
+    resetting_template = template_actions.add_parser(
+        "reset", help="remove the user override and return to the stock template"
+    )
+    resetting_template.add_argument("name")
+    applying_template = template_actions.add_parser(
+        "apply", help="write a template's native files into PATH and pin them as a profile"
+    )
+    applying_template.add_argument("name")
+    applying_template.add_argument("path")
+    applying_template.add_argument(
+        "--force", action="store_true", help="replace template files that differ"
     )
     partnering = sub.add_parser("partner", help="invite or connect a partner session")
     actions = partnering.add_subparsers(dest="partner_action", required=True)
@@ -178,10 +213,15 @@ def _build_parser():
     resuming.add_argument("--session", help="caller session id (default: this session)")
     resuming.add_argument("--dry-run", action="store_true")
     resuming.add_argument(
-        "-p", "--print", dest="print_prompt", help="single prompt for headless execution (agy)"
+        "-p",
+        "--print",
+        dest="print_prompt",
+        help="single prompt for headless execution (agy, codex, claude)",
     )
     resuming.add_argument(
-        "--headless", action="store_true", help="run in non-interactive headless mode (agy)"
+        "--headless",
+        action="store_true",
+        help="run in non-interactive headless mode (agy, codex, claude)",
     )
     resuming.add_argument(
         "--output-format",
@@ -273,6 +313,41 @@ def _handle_hook(args):
     return 0
 
 
+def _handle_template(args):
+    action = args.template_action
+    if action == "list":
+        found = templates.load_all()
+        if args.json:
+            print(json.dumps(list(found.values()), indent=2))
+        else:
+            for item in found.values():
+                effort = f" ({item['effort']})" if item["effort"] else ""
+                print(
+                    f"{item['name']}: {item['host']} {item['model']}{effort} "
+                    f"[{item['source']}] {item['description']}".rstrip()
+                )
+        return 0
+    if action == "show":
+        result = templates.get(args.name)
+    elif action == "set":
+        changes = {
+            key: getattr(args, key)
+            for key in ("host", "model", "effort", "description", "persona")
+            if getattr(args, key) is not None
+        }
+        if args.persona_file is not None:
+            with open(args.persona_file, encoding="utf-8") as stream:
+                changes["persona"] = stream.read(templates.LIMITS["persona"] + 1)
+        result = templates.update(args.name, changes)
+    elif action == "reset":
+        result = templates.reset(args.name)
+    else:
+        result = templates.apply(args.name, args.path, args.force)
+        paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def _main(argv=None):
     args = _build_parser().parse_args(argv)
 
@@ -343,6 +418,9 @@ def _main(argv=None):
             )
         print(json.dumps(result, indent=2))
         return 0
+
+    if args.command == "template":
+        return _handle_template(args)
 
     if args.command == "partner" and args.partner_action == "complete":
         result = partners.complete_partner(

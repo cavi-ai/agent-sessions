@@ -4,7 +4,7 @@ Run a team of specialized agents from one focused main session.
 
 ![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](https://cavi-ai.xyz/docs-assets/agent-sessions/ab9070ee10d32d790d4def79f01764a238be74bf/assets/agent-sessions-hero.png)
 
-[![Release](https://img.shields.io/badge/release-v0.5.1-blue)](https://cavi-ai.xyz/products/agent-sessions/)
+[![Release](https://img.shields.io/badge/release-v0.6.0-blue)](https://cavi-ai.xyz/products/agent-sessions/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Give each worker a focused brief, a pinned toolset, and its own session.
@@ -68,6 +68,27 @@ and a bounded assignment:
 > the brief and tools its stage needs. Queue the handoffs, collect one useful
 > result per stage, and keep detailed execution in the worker sessions.
 
+### Start from the stock role templates
+
+Four templates ship ready to use. Each pins a host, model, reasoning effort and a
+persona that becomes the worker's standing system prompt, so assignments carry
+only the task.
+
+| Template | Host and model | Role |
+| --- | --- | --- |
+| `planner` | Claude Code, Opus, `xhigh` | Plans before code is written (read-only) |
+| `advisor` | Claude Code, Fable, `xhigh` | Reviews a plan or decision and recommends (read-only) |
+| `coder` | Antigravity, Gemini 4 Neon, `high` | Implements, opens the pull request and starts its review |
+| `reviewer` | Codex, GPT-6.2 Sol, `xhigh` | Reviews the pull request, pushes bug fixes and comments `reviewed` |
+
+```sh
+agent-sessions template apply coder /path/to/checkout
+agent-sessions profile launch PROFILE_ID --print 'Add the export command'
+agent-sessions template set coder --effort xhigh
+```
+
+Change any field with `template set`; see [role templates](docs/agent-sessions/source/pages/guides/templates.md).
+
 Find an existing peer before starting shared-project work or expensive tests:
 
 ```sh
@@ -123,6 +144,7 @@ and launch context.
 - [Messaging and claims](docs/agent-sessions/source/pages/guides/messaging.md)
 - [Partner sessions](docs/agent-sessions/source/pages/guides/partners.md)
 - [Worker profiles](docs/agent-sessions/source/pages/guides/profiles.md)
+- [Role templates](docs/agent-sessions/source/pages/guides/templates.md)
 - [Resource queues and Python integration](docs/agent-sessions/source/pages/guides/resources.md)
 - [CLI reference](docs/agent-sessions/source/pages/reference/cli.md) and [configuration](docs/agent-sessions/source/pages/reference/configuration.md)
 - [Troubleshooting](docs/agent-sessions/source/pages/guides/troubleshooting.md)

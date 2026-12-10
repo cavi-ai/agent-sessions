@@ -13,7 +13,7 @@
 | `OPENCODE_CONFIG_DIR` | `$XDG_CONFIG_HOME/opencode`, default `~/.config/opencode` | OpenCode global configuration and `plugins/` directory |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | pi configuration, `extensions/` directory and default session storage |
 | `PI_CODING_AGENT_SESSION_DIR` | `$PI_CODING_AGENT_DIR/sessions` | pi session files |
-| `AGENT_SESSIONS_DATA` | `~/.local/share/agent-sessions` | Queues, receipts, claims, pairs, profiles and bindings |
+| `AGENT_SESSIONS_DATA` | `~/.local/share/agent-sessions` | Queues, receipts, claims, pairs, profiles, bindings and `templates.toml` template overrides |
 | `CODEX_THREAD_ID` | Supplied by Codex | Native caller identity |
 | `CLAUDE_CODE_SESSION_ID` | Supplied by Claude Code | Native caller identity |
 | `CLAUDE_PID` | Supplied by Claude Code | Resolve caller identity when native hosts are nested |

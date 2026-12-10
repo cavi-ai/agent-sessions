@@ -1,4 +1,5 @@
 include SKILL.md CONTRIBUTING.md SECURITY.md
+include src/agent_sessions/templates.toml
 recursive-include docs/agent-sessions/source *.md *.json
 recursive-include scripts/docs *.py
 include scripts/__init__.py
