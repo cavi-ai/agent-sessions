@@ -135,32 +135,34 @@ def update(name, changes):
     if not changes:
         raise TemplateError('nothing to set; pass at least one field option')
     path = user_path()
-    user = _read(path)
-    entry = dict(_check(name, user.get(name, {})))
-    _check(name, {key: value for key, value in changes.items() if value != ''})
-    for key, value in changes.items():
-        if value == '':
-            entry.pop(key, None)
+    with _paths.locked(path):
+        user = _read(path)
+        entry = dict(_check(name, user.get(name, {})))
+        _check(name, {key: value for key, value in changes.items() if value != ''})
+        for key, value in changes.items():
+            if value == '':
+                entry.pop(key, None)
+            else:
+                entry[key] = value
+        _complete(name, {**_read(STOCK).get(name, {}), **entry})
+        if entry:
+            user[name] = entry
         else:
-            entry[key] = value
-    _complete(name, {**_read(STOCK).get(name, {}), **entry})
-    if entry:
-        user[name] = entry
-    else:
-        user.pop(name, None)
-    _write_text(path, _dump(user), private=True)
-    return get(name)
+            user.pop(name, None)
+        _write_text(path, _dump(user), private=True)
+        return get(name)
 
 
 def reset(name):
     path = user_path()
-    user = _read(path)
-    if name not in user:
-        raise TemplateError(f'template {name!r} has no user override')
-    del user[name]
-    _write_text(path, _dump(user), private=True)
-    stock = _read(STOCK)
-    return get(name) if name in stock else {'name': name, 'removed': True}
+    with _paths.locked(path):
+        user = _read(path)
+        if name not in user:
+            raise TemplateError(f'template {name!r} has no user override')
+        del user[name]
+        _write_text(path, _dump(user), private=True)
+        stock = _read(STOCK)
+        return get(name) if name in stock else {'name': name, 'removed': True}
 
 
 def native_files(template, root):
