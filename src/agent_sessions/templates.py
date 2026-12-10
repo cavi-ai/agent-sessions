@@ -17,9 +17,11 @@ except ImportError:  # Python 3.9 and 3.10
 STOCK = Path(__file__).with_name('templates.toml')
 HOSTS = ('claude', 'codex', 'agy')
 EFFORTS = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
-FIELDS = ('description', 'host', 'model', 'effort', 'persona')
-LIMITS = {'description': 500, 'host': 16, 'model': 200, 'effort': 16, 'persona': 16384}
+FIELDS = ('description', 'host', 'model', 'effort', 'tools', 'persona')
+LIMITS = {'description': 500, 'host': 16, 'model': 200, 'effort': 16, 'tools': 64,
+          'persona': 16384}
 NAME_RE = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,63}')
+TOOL_RE = re.compile(r'[A-Za-z][A-Za-z0-9_.:-]{0,99}')
 CONTROL_RE = re.compile(r'[\x00-\x08\x0b-\x1f\x7f]')
 EMPTY_MCP = '{\n  "mcpServers": {}\n}\n'
 
@@ -52,6 +54,12 @@ def _check(name, fields):
     if not isinstance(fields, dict) or set(fields) - set(FIELDS):
         raise TemplateError(f'template {name}: fields are {", ".join(FIELDS)}')
     for key, value in fields.items():
+        if key == 'tools':
+            if (not isinstance(value, list) or len(value) > LIMITS[key]
+                    or any(not isinstance(t, str) or not TOOL_RE.fullmatch(t) for t in value)):
+                raise TemplateError(f'template {name}: tools must be a list of at most '
+                                    f'{LIMITS[key]} tool names')
+            continue
         if (not isinstance(value, str) or len(value) > LIMITS[key]
                 or CONTROL_RE.search(value)):
             raise TemplateError(f'template {name}: {key} must be text of at most '
@@ -70,7 +78,8 @@ def _complete(name, fields):
     if effort and effort not in EFFORTS:
         raise TemplateError(f'template {name}: effort must be one of {", ".join(EFFORTS)}')
     return {'name': name, 'description': fields.get('description', ''), 'host': host,
-            'model': model, 'effort': effort, 'persona': fields.get('persona', '')}
+            'model': model, 'effort': effort, 'tools': list(fields.get('tools', [])),
+            'persona': fields.get('persona', '')}
 
 
 def load_all():
@@ -128,7 +137,8 @@ def update(name, changes):
     path = user_path()
     user = _read(path)
     entry = dict(_check(name, user.get(name, {})))
-    for key, value in _check(name, changes).items():
+    _check(name, {key: value for key, value in changes.items() if value != ''})
+    for key, value in changes.items():
         if value == '':
             entry.pop(key, None)
         else:
@@ -173,9 +183,11 @@ def native_files(template, root):
     agent = f'.agents/agents/{name}/agent.md'
     if not (root / agent).exists():
         agent = f'.agents/agents/{name}.md'
+    # A custom agent receives only the tools its frontmatter lists, run_command included.
+    tools = ''.join(f'  - {tool}\n' for tool in template['tools'])
     definition = (f'---\nname: {name}\n'
                   f'description: {json.dumps(template["description"], ensure_ascii=False)}\n'
-                  f'---\n{persona}')
+                  + (f'tools:\n{tools}' if tools else '') + f'---\n{persona}')
     # Antigravity selects reasoning effort through the model id, such as gemini-4-neon-high.
     return [('.agents/settings.json', 'merge', {'model': f'{model}-{effort}' if effort else model}),
             ('.agents/mcp_config.json', 'create', EMPTY_MCP),

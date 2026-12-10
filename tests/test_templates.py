@@ -72,22 +72,28 @@ class TemplateTests(Machine):
                          {'model': 'gemini-4-neon-high'})
         agent = (coder_dir / '.agents/agents/coder.md').read_text()
         self.assertTrue(agent.startswith('---\nname: coder\n'))
+        self.assertIn('tools:\n' + ''.join(f'  - {t}\n' for t in stock['coder']['tools'])
+                      + '---\n', agent)
+        self.assertIn('run_command', stock['coder']['tools'])
         self.assertTrue(agent.endswith(stock['coder']['persona']))
 
     def test_user_overrides_apply_and_reset_to_stock(self):
         persona = self.root / 'persona.md'
         persona.write_text('You review only the security surface.\n')
         changed = json.loads(self.run_tool('template', 'set', 'coder', '--effort', 'xhigh',
+                                           '--tools', 'view_file, run_command',
                                            '--persona-file', str(persona)))
-        self.assertEqual((changed['effort'], changed['source']), ('xhigh', 'override'))
+        self.assertEqual((changed['effort'], changed['tools'], changed['source']),
+                         ('xhigh', ['view_file', 'run_command'], 'override'))
         self.assertTrue((self.data / 'templates.toml').is_file())
 
         coder_dir = self.worker('coder')
         self.apply('coder', coder_dir)
         self.assertEqual(json.loads((coder_dir / '.agents/settings.json').read_text()),
                          {'model': 'gemini-4-neon-xhigh'})
-        self.assertTrue((coder_dir / '.agents/agents/coder.md').read_text()
-                        .endswith('You review only the security surface.\n'))
+        agent = (coder_dir / '.agents/agents/coder.md').read_text()
+        self.assertIn('tools:\n  - view_file\n  - run_command\n---\n', agent)
+        self.assertTrue(agent.endswith('You review only the security surface.\n'))
 
         before = (self.data / 'templates.toml').read_text()
         self.assertIn('effort must be one of', self.fails('template', 'set', 'coder',

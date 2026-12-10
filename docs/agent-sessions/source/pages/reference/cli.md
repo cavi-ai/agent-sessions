@@ -110,7 +110,7 @@ and the limits of profile checks.
 | --- | --- |
 | `template list` | Show stock and user templates (`--json` for records) |
 | `template show NAME` | Print one template, including its persona |
-| `template set NAME [--host HOST] [--model MODEL] [--effort EFFORT] [--description TEXT] [--persona TEXT \| --persona-file FILE]` | Override fields in the user config; an empty value removes that override |
+| `template set NAME [--host HOST] [--model MODEL] [--effort EFFORT] [--description TEXT] [--tools LIST] [--persona TEXT \| --persona-file FILE]` | Override fields in the user config; an empty value removes that override |
 | `template reset NAME` | Remove the user override |
 | `template apply NAME PATH [--force]` | Write the template's native files into PATH and pin them as a profile |
 

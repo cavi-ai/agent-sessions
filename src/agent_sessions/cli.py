@@ -165,6 +165,9 @@ def _build_parser():
     setting_template.add_argument("--model")
     setting_template.add_argument("--effort", help=", ".join(templates.EFFORTS))
     setting_template.add_argument("--description")
+    setting_template.add_argument(
+        "--tools", help="comma-separated Antigravity custom agent tools"
+    )
     persona = setting_template.add_mutually_exclusive_group()
     persona.add_argument("--persona", help="system prompt text")
     persona.add_argument("--persona-file", help="UTF-8 file holding the system prompt")
@@ -335,6 +338,9 @@ def _handle_template(args):
             for key in ("host", "model", "effort", "description", "persona")
             if getattr(args, key) is not None
         }
+        if args.tools is not None:
+            tools = [tool.strip() for tool in args.tools.split(",") if tool.strip()]
+            changes["tools"] = tools or ""
         if args.persona_file is not None:
             with open(args.persona_file, encoding="utf-8") as stream:
                 changes["persona"] = stream.read(templates.LIMITS["persona"] + 1)
