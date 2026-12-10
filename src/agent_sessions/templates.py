@@ -182,9 +182,7 @@ def native_files(template, root):
         text = ''.join(f'{key} = {json.dumps(value, ensure_ascii=False)}\n'
                        for key, value in keys.items() if value)
         return [('.codex/config.toml', 'own', text)]
-    agent = f'.agents/agents/{name}/agent.md'
-    if not (root / agent).exists():
-        agent = f'.agents/agents/{name}.md'
+    agent = _profiles.agy_agent_file(root, name) or f'.agents/agents/{name}.md'
     # A custom agent receives only the tools its frontmatter lists, run_command included.
     tools = ''.join(f'  - {tool}\n' for tool in template['tools'])
     definition = (f'---\nname: {name}\n'

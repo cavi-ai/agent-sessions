@@ -142,3 +142,21 @@ class TemplateTests(Machine):
         self.assertEqual(config.read_text(), 'model = "another-model"\n')
         self.apply('reviewer', worker, '--force')
         self.assertIn('model = "gpt-6.2-sol"', config.read_text())
+
+    def test_apply_rejects_ambiguous_agent_before_writing_files(self):
+        worker = self.worker('ambiguous')
+        nested = worker / '.agents/agents/coder/agent.md'
+        nested.parent.mkdir(parents=True)
+        flat = nested.parent.with_suffix('.md')
+        nested.write_text('Nested definition\n')
+        flat.write_text('Flat definition\n')
+        settings = worker / '.agents/settings.json'
+        settings.write_text('{"model": "original"}\n')
+
+        error = self.fails('template', 'apply', 'coder', str(worker), '--force')
+
+        self.assertIn('ambiguous custom agent definition', error)
+        self.assertEqual(settings.read_text(), '{"model": "original"}\n')
+        self.assertEqual(nested.read_text(), 'Nested definition\n')
+        self.assertEqual(flat.read_text(), 'Flat definition\n')
+        self.assertFalse((worker / '.agents/mcp_config.json').exists())

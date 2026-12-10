@@ -84,6 +84,14 @@ def file_record(directory, relative):
     return {'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
 
 
+def agy_agent_file(root, name):
+    candidates = (f'.agents/agents/{name}/agent.md', f'.agents/agents/{name}.md')
+    found = [path for path in candidates if (root / path).exists() or (root / path).is_symlink()]
+    if len(found) > 1:
+        raise ProfileError('ambiguous custom agent definition; keep only one agent file')
+    return found[0] if found else None
+
+
 def capture(host, directory, name, extras=()):
     host = normalize_host(host)
     if host not in REQUIRED or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', name):
@@ -94,16 +102,9 @@ def capture(host, directory, name, extras=()):
     extra_paths = {_canonical_relative(p) for p in extras}
     agents = _agent_files(extra_paths)
     if host == 'agy' and not agents:
-        dir_agent = f'.agents/agents/{name}/agent.md'
-        file_agent = f'.agents/agents/{name}.md'
-        has_dir = (root / dir_agent).exists() or (root / dir_agent).is_symlink()
-        has_file = (root / file_agent).exists() or (root / file_agent).is_symlink()
-        if has_dir and has_file:
-            raise ProfileError('ambiguous custom agent definition; keep only one agent file')
-        if has_dir:
-            extra_paths.add(dir_agent)
-        elif has_file:
-            extra_paths.add(file_agent)
+        agent = agy_agent_file(root, name)
+        if agent is not None:
+            extra_paths.add(agent)
     paths = sorted(set(REQUIRED[host]) | extra_paths)
     if len(_agent_files(paths)) > 1:
         raise ProfileError('profile supports at most one custom agent file')
