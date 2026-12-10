@@ -40,6 +40,12 @@ agent-sessions profile create codex /path/to/worker modeler --file skills/modeli
 Pinned files must be regular files within the worker directory, without symlinks.
 A profile supports up to 16 files, each at most 2 MiB.
 
+To give a worker a standing system prompt, pin `.claude/persona.md` in a Claude
+profile (launched with `--append-system-prompt-file`), set
+`developer_instructions` in a Codex profile's `.codex/config.toml`, or write the
+prompt in an Antigravity custom agent's body. [Role templates](templates.md)
+write these files, with the model and effort, in one step.
+
 ## Create and launch a profiled partner
 
 Use the profile ID returned above:
@@ -77,10 +83,11 @@ For a session already bound to a profile, the equivalent direct route is:
 agent-sessions profile launch PROFILE_ID --resume SESSION_ID
 ```
 
-For Antigravity (`agy`) profiles, `profile launch` and `partner resume` also
-support non-interactive headless execution with `--print 'PROMPT'`, `--headless`,
-and `--output-format text|json|stream-json` (not combinable with initial `--pair`
-bootstrap):
+For Antigravity (`agy`), Codex and Claude Code profiles, `profile launch` and
+`partner resume` also support non-interactive headless execution with
+`--print 'PROMPT'` or `--headless` (not combinable with initial `--pair`
+bootstrap). Codex runs `codex exec` and Claude Code runs `claude -p`.
+`--output-format text|json|stream-json` applies to Antigravity:
 
 ```sh
 agent-sessions profile launch PROFILE_ID --print 'Audit src/auth.py' --output-format json
@@ -257,8 +264,10 @@ All hosts use their configured model and native permission settings. pi
 launches as `pi` (with `--session ID` on resume) in the worker directory and
 reads the pinned `.pi/settings.json` once the project is trusted in pi.
 Claude launches repeat the settings and MCP file paths with
-`--strict-mcp-config`. Codex repeats the pinned `model`,
-`model_reasoning_effort`, app, feature, MCP, plugin and skill settings as native
+`--strict-mcp-config`, and a pinned `.claude/persona.md` with
+`--append-system-prompt-file`. Codex repeats the pinned `model`,
+`model_reasoning_effort`, `developer_instructions`, app, feature, MCP, plugin and
+skill settings as native
 `-c` overrides, so they apply even when Codex does not load the worker
 directory's `.codex/config.toml`. When the profile pins both `model` and
 `model_provider`, Codex also receives the provider ID and its definition if the

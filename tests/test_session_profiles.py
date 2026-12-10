@@ -668,12 +668,31 @@ config = [{name = "painter", enabled = false}]
                 self.assertEqual(res.stdout, '')
                 self.assertNotIn(sentinel, res.stderr)
 
-    def test_agy_headless_and_pair_bootstrap_constraints(self):
+    def test_headless_launch_and_pair_bootstrap_constraints(self):
         codex_profile, _ = self.profile('codex')
-        res = subprocess.run([*TOOL_CMD, 'profile', 'launch',
-                              codex_profile['id'], '--dry-run', '--print', 'hi'],
-                             env=self.env, capture_output=True, text=True, check=False)
-        self.assertNotEqual(res.returncode, 0)
+        codex = json.loads(self.run_tool('profile', 'launch', codex_profile['id'],
+                                         '--dry-run', '--print', 'hi'))
+        self.assertEqual(codex['argv'][:2], ['codex', 'exec'])
+        self.assertEqual(codex['argv'][-2:], ['--', 'hi'])
+        claude_dir = self.root / 'claude-headless'
+        claude_dir.mkdir()
+        claude_profile, _ = self.profile('claude', directory=claude_dir)
+        claude = json.loads(self.run_tool('profile', 'launch', claude_profile['id'],
+                                          '--dry-run', '--print', 'hi'))
+        self.assertEqual(claude['argv'][:2], ['claude', '-p'])
+        self.assertEqual(claude['argv'][-2:], ['--', 'hi'])
+        formatted = subprocess.run([*TOOL_CMD, 'profile', 'launch', codex_profile['id'],
+                                    '--dry-run', '--print', 'hi', '--output-format', 'json'],
+                                   env=self.env, capture_output=True, text=True, check=False)
+        self.assertNotEqual(formatted.returncode, 0)
+        self.assertIn('only supported for agy', formatted.stderr)
+        pi_dir = self.root / 'pi-headless'
+        pi_dir.mkdir()
+        pi_profile, _ = self.profile('pi', directory=pi_dir)
+        pi = subprocess.run([*TOOL_CMD, 'profile', 'launch', pi_profile['id'],
+                             '--dry-run', '--print', 'hi'],
+                            env=self.env, capture_output=True, text=True, check=False)
+        self.assertNotEqual(pi.returncode, 0)
 
         agy_profile, _ = self.profile('agy')
         no_prompt = subprocess.run([*TOOL_CMD, 'profile', 'launch',

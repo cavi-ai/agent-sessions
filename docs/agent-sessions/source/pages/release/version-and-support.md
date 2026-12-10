@@ -6,6 +6,8 @@ artifact for a tagged release. The earlier `v0.3.0` tag does not include
 OpenCode host support or the `src/agent_sessions` package layout. Releases
 before `v0.5.0` do not include pi host support. Releases before `v0.5.1` keep
 unclaimed directory messages and partner invitations until they are claimed.
+Releases before `v0.6.0` do not include role templates, persona pinning or
+headless Codex and Claude Code profile launches.
 
 ## Requirements and compatibility
 
