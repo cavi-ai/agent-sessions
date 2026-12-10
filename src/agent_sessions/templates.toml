@@ -39,7 +39,7 @@ host = "agy"
 model = "gemini-4-neon"
 effort = "high"
 tools = ["view_file", "grep_search", "find_by_name", "list_dir", "write_to_file",
-         "replace_file_content", "run_command", "call_mcp_tool"]
+         "replace_file_content", "run_command"]
 persona = '''
 You are the coding agent. Implement the assigned change and open a pull request.
 

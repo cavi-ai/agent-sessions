@@ -47,8 +47,9 @@ exists with different content, `apply` stops and names it. Pass `--force` to
 replace those files.
 
 An Antigravity custom agent receives only the tools its frontmatter lists, so
-the template writes its `tools` there; the stock `coder` lists file, search,
-`run_command` and `call_mcp_tool` tools. Headless Antigravity runs use Auto
+the template writes its `tools` there; the stock `coder` lists the file, search
+and `run_command` tools. Grant MCP servers through `mcpServers` in the agent file
+and `.agents/mcp_config.json`. Headless Antigravity runs use Auto
 mode, so allow `command(agent-sessions)` under `permissions.allow` in the
 worker's `.agents/settings.json` before the coder starts the reviewer.
 
