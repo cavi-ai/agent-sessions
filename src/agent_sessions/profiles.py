@@ -21,6 +21,8 @@ REQUIRED = {'codex': ('.codex/config.toml',),
             'opencode': ('opencode.json',),
             'pi': ('.pi/settings.json',)}
 HOST_ALIASES = {'antigravity': 'agy'}
+CLAUDE_PERSONA = '.claude/persona.md'
+HEADLESS_HOSTS = ('agy', 'codex', 'claude')
 AGENT_FILE_RE = re.compile(r'^\.agents/agents/([A-Za-z0-9][A-Za-z0-9_-]{0,63})(?:/agent)?\.md$')
 SESSION_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$')
 
@@ -82,6 +84,14 @@ def file_record(directory, relative):
     return {'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
 
 
+def agy_agent_file(root, name):
+    candidates = (f'.agents/agents/{name}/agent.md', f'.agents/agents/{name}.md')
+    found = [path for path in candidates if (root / path).exists() or (root / path).is_symlink()]
+    if len(found) > 1:
+        raise ProfileError('ambiguous custom agent definition; keep only one agent file')
+    return found[0] if found else None
+
+
 def capture(host, directory, name, extras=()):
     host = normalize_host(host)
     if host not in REQUIRED or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', name):
@@ -92,16 +102,9 @@ def capture(host, directory, name, extras=()):
     extra_paths = {_canonical_relative(p) for p in extras}
     agents = _agent_files(extra_paths)
     if host == 'agy' and not agents:
-        dir_agent = f'.agents/agents/{name}/agent.md'
-        file_agent = f'.agents/agents/{name}.md'
-        has_dir = (root / dir_agent).exists() or (root / dir_agent).is_symlink()
-        has_file = (root / file_agent).exists() or (root / file_agent).is_symlink()
-        if has_dir and has_file:
-            raise ProfileError('ambiguous custom agent definition; keep only one agent file')
-        if has_dir:
-            extra_paths.add(dir_agent)
-        elif has_file:
-            extra_paths.add(file_agent)
+        agent = agy_agent_file(root, name)
+        if agent is not None:
+            extra_paths.add(agent)
     paths = sorted(set(REQUIRED[host]) | extra_paths)
     if len(_agent_files(paths)) > 1:
         raise ProfileError('profile supports at most one custom agent file')
@@ -286,6 +289,8 @@ def codex_overrides(profile, *, local_provider=None):
         if any(key in config and (not isinstance(config[key], str) or not config[key].strip())
                for key in ('model', 'model_reasoning_effort')):
             raise ProfileError('pinned model and model_reasoning_effort must be nonempty strings')
+        if not isinstance(config.get('developer_instructions', ''), str):
+            raise ProfileError('pinned developer_instructions must be a string')
         servers = config.get('mcp_servers', {})
         if not isinstance(servers, dict) or any(not isinstance(v, dict) for v in servers.values()):
             raise ProfileError('MCP settings must contain server tables')
@@ -295,8 +300,9 @@ def codex_overrides(profile, *, local_provider=None):
                                'environment references: env_vars, env_http_headers or '
                                'bearer_token_env_var')
         overrides = {key: config[key]
-                     for key in ('model', 'model_reasoning_effort', 'apps', 'features',
-                                 'mcp_servers', 'plugins', 'skills') if key in config}
+                     for key in ('model', 'model_reasoning_effort', 'developer_instructions',
+                                 'apps', 'features', 'mcp_servers', 'plugins', 'skills')
+                     if key in config}
         overrides.update(_codex_provider_overrides(config, local_provider))
         result = [key+'='+_toml(value) for key, value in overrides.items()]
         if sum(len(v.encode()) for v in result) > 65536:
@@ -409,16 +415,18 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
         raise ProfileError('output_format must be text, json, or stream-json')
     if output_format is not None and not headless:
         raise ProfileError('output_format requires headless mode')
-    if headless and profile['host'] != 'agy':
-        raise ProfileError('headless mode is only supported for agy profiles')
+    if headless and profile['host'] not in HEADLESS_HOSTS:
+        raise ProfileError('headless mode is supported for agy, codex and claude profiles')
+    if headless and prompt is None:
+        raise ProfileError('headless mode requires a prompt')
+    if output_format is not None and profile['host'] != 'agy':
+        raise ProfileError('output_format is only supported for agy profiles')
     root = Path(profile['cwd'])
     if profile['host'] == 'agy':
         command = ['agy', *agy_overrides(profile)]
         if session_id:
             command += ['--conversation', session_id]
         if headless:
-            if prompt is None:
-                raise ProfileError('headless mode requires a prompt')
             if output_format is not None:
                 command += ['--output-format', output_format]
             command += [f'--print={prompt}']
@@ -455,12 +463,16 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
         if session_id:
             command += ['--session', session_id]
     elif profile['host'] == 'codex':
-        command = ['codex', *codex_overrides(profile)]
+        command = ['codex', *(['exec'] if headless else []), *codex_overrides(profile)]
         if session_id:
             command += ['resume', session_id]
     else:
-        command = ['claude', '--settings', str(root/'.claude/settings.local.json'),
+        command = ['claude', *(['-p'] if headless else []),
+                   '--settings', str(root/'.claude/settings.local.json'),
                    '--strict-mcp-config', '--mcp-config', str(root/'.mcp.json')]
+        if any(f['path'] == CLAUDE_PERSONA for f in profile['files']):
+            _read_pinned(profile, CLAUDE_PERSONA)
+            command += ['--append-system-prompt-file', str(root/CLAUDE_PERSONA)]
         if session_id:
             command += ['--resume', session_id]
     if prompt is not None:

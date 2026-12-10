@@ -170,7 +170,7 @@ class ListTests(Machine):
         self.assertEqual(payload, [])
 
     def test_cli_version_reports_release_version(self):
-        self.assertEqual(self.run_tool('--version').strip(), 'agent-sessions 0.5.1')
+        self.assertEqual(self.run_tool('--version').strip(), 'agent-sessions 0.6.0')
 
     def test_complete_retains_pair_and_hides_only_closed_worker(self):
         pair = json.loads(self.run_tool('partner', 'attach', 'codex-sub-0002',
