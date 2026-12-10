@@ -3,6 +3,7 @@
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -108,6 +109,19 @@ class TemplateTests(Machine):
         restored = json.loads(self.run_tool('template', 'reset', 'coder'))
         self.assertEqual((restored['effort'], restored['source']), ('high', 'stock'))
         self.assertIn('no user override', self.fails('template', 'reset', 'coder'))
+
+    def test_concurrent_sets_keep_every_override(self):
+        names = ('planner', 'advisor', 'coder', 'reviewer')
+
+        def set_description(name):
+            self.run_tool('template', 'set', name, '--description', f'Updated {name}')
+
+        with ThreadPoolExecutor(max_workers=len(names)) as workers:
+            list(workers.map(set_description, names))
+
+        templates = json.loads(self.run_tool('--json', 'template', 'list'))
+        self.assertEqual({item['name']: item['description'] for item in templates},
+                         {name: f'Updated {name}' for name in names})
 
     def test_apply_keeps_existing_settings_and_replaces_owned_files_only_with_force(self):
         worker = self.worker('shared')
