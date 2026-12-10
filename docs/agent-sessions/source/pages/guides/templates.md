@@ -46,6 +46,12 @@ persona file and the Antigravity agent file belong to the template: when one
 exists with different content, `apply` stops and names it. Pass `--force` to
 replace those files.
 
+An Antigravity custom agent receives only the tools its frontmatter lists, so
+the template writes its `tools` there; the stock `coder` lists file, search,
+`run_command` and `call_mcp_tool` tools. Headless Antigravity runs use Auto
+mode, so allow `command(agent-sessions)` under `permissions.allow` in the
+worker's `.agents/settings.json` before the coder starts the reviewer.
+
 Antigravity selects effort through the model ID, so the template writes
 `MODEL-EFFORT`, such as `gemini-4-neon-high`. Leave `effort` empty to write the
 model string as given. Codex's `developer_instructions` take the place of any
@@ -75,6 +81,7 @@ file ships with the package and does not change.
 | `host` | `claude`, `codex`, `agy` (`antigravity` accepted) |
 | `model` | The host's model name or alias, up to 200 characters |
 | `effort` | `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or empty |
+| `tools` | Antigravity custom agent tools, comma-separated on the command line; other hosts use their native settings |
 | `description` | Up to 500 characters |
 | `persona` | System prompt text, up to 16,384 characters |
 

@@ -180,6 +180,6 @@ and `template show NAME` prints the persona. `template apply NAME PATH` writes t
 native files into PATH and prints the pinned profile; launch it with
 `profile launch PROFILE_ID --print 'TASK'` and send only the task, since the
 persona already carries the role. `template set NAME --model/--effort/--persona`
-changes a template for this user; `template reset NAME` restores the stock values.
+(and `--tools` for an Antigravity custom agent) changes a template for this user; `template reset NAME` restores the stock values.
 `apply` stops when a template-owned file already differs; pass `--force` only when
 the user wants it replaced.

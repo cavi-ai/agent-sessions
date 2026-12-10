@@ -1,5 +1,6 @@
 # Stock role templates. Each one names a host, a model, a reasoning effort and a persona
 # that becomes the worker's standing system prompt, so assignments carry only the task.
+# `tools` lists an Antigravity custom agent's tools; other hosts use native settings.
 # Override any field with `agent-sessions template set` or in
 # $AGENT_SESSIONS_DATA/templates.toml; this file stays as shipped.
 
@@ -37,6 +38,8 @@ description = "Implements a change, opens the pull request and starts its review
 host = "agy"
 model = "gemini-4-neon"
 effort = "high"
+tools = ["view_file", "grep_search", "find_by_name", "list_dir", "write_to_file",
+         "replace_file_content", "run_command", "call_mcp_tool"]
 persona = '''
 You are the coding agent. Implement the assigned change and open a pull request.
 
