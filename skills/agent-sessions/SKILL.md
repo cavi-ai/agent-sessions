@@ -154,8 +154,9 @@ The bootstrap connects first. A successful connection returns the saved pair `br
 which the worker carries out; a failed connection starts no work. Do not send the brief again.
 Use `partner resume PAIR_ID` to reopen the same worker with its configuration.
 `--dry-run` shows launch/resume arguments without starting a host. For `agy`,
-`profile launch` and `partner resume` also support `--print 'PROMPT'`, `--headless`,
-and `--output-format text|json|stream-json` (not combinable with initial `--pair`).
+`codex` and `claude`, `profile launch` and `partner resume` also support
+`--print 'PROMPT'` and `--headless` (not combinable with initial `--pair`);
+`--output-format text|json|stream-json` applies to `agy`.
 An OpenCode profile whose `opencode.json` sets `default_agent` or `model` runs its
 first turn with `opencode run`, naming them, and exits when the turn ends.
 
@@ -169,3 +170,16 @@ Managed `partner run` uses the direct checks described above instead of these ho
 Profile hashes and hook bindings verify launch configuration, not the native
 tool catalog or a security sandbox. Verify effective capabilities separately.
 An existing ordinary chat cannot become profiled merely by attaching it.
+
+## Role templates
+
+Stock templates pin a host, model, effort and persona: `planner` (Claude, opus,
+xhigh), `advisor` (Claude, fable, xhigh), `coder` (agy, gemini-4-neon, high) and
+`reviewer` (Codex, gpt-6.2-sol, xhigh). `agent-sessions template list` shows them
+and `template show NAME` prints the persona. `template apply NAME PATH` writes the
+native files into PATH and prints the pinned profile; launch it with
+`profile launch PROFILE_ID --print 'TASK'` and send only the task, since the
+persona already carries the role. `template set NAME --model/--effort/--persona`
+changes a template for this user; `template reset NAME` restores the stock values.
+`apply` stops when a template-owned file already differs; pass `--force` only when
+the user wants it replaced.

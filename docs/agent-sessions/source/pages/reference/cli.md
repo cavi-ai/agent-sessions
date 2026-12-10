@@ -78,7 +78,7 @@ See [Hook setup](../guides/hooks.md).
 | `partner connect PAIR_ID [SESSION_ID] [--host-id local]` | Connect a discovered native endpoint; session defaults to the caller |
 | `partner attach SESSION_ID [--profile PROFILE_ID]` | Record an existing worker |
 | `partner show PAIR_ID` | Inspect a saved pair and its request or launch state |
-| `partner resume PAIR_ID [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Resume the connected partner with its pinned profile (`--print`/`--headless`/`--output-format` for `agy`) |
+| `partner resume PAIR_ID [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Resume the connected partner with its pinned profile (`--print`/`--headless` for `agy`, `codex` and `claude`; `--output-format` for `agy`) |
 | `partner run PAIR_ID [--prompt-file FILE] [--timeout SECONDS] [--no-mcp] [--local-provider] [--complete] [--archive] [--metrics]` | Own one Codex turn with direct profile and capability checks. Optionally complete and archive it |
 | `partner complete PAIR_ID [--session ID] [--stop]` | Complete a connected assignment. `--stop` targets a confirmed done Claude background job |
 
@@ -94,7 +94,7 @@ See [Partner sessions](../guides/partners.md).
 | --- | --- |
 | `profile create HOST PATH NAME [--file RELATIVE_PATH]` | Pin required native files and any extra relative files |
 | `profile show PROFILE_ID` | Validate and inspect a saved profile |
-| `profile launch PROFILE_ID [--pair PAIR_ID] [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Start a native host through the guarded launcher (`--print`/`--headless`/`--output-format` for `agy`, excluding `--pair`) |
+| `profile launch PROFILE_ID [--pair PAIR_ID] [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Start a native host through the guarded launcher (`--print`/`--headless` for `agy`, `codex` and `claude`, excluding `--pair`; `--output-format` for `agy`) |
 | `profile launch PROFILE_ID --resume SESSION_ID [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Resume a bound native session |
 
 Repeat `--file` to pin multiple extra files. A real launch replaces the CLI process
@@ -103,6 +103,18 @@ marker without starting it.
 
 See [Worker profiles](../guides/profiles.md) for required files, credential handling
 and the limits of profile checks.
+
+## Templates
+
+| Command | Purpose |
+| --- | --- |
+| `template list` | Show stock and user templates (`--json` for records) |
+| `template show NAME` | Print one template, including its persona |
+| `template set NAME [--host HOST] [--model MODEL] [--effort EFFORT] [--description TEXT] [--persona TEXT \| --persona-file FILE]` | Override fields in the user config; an empty value removes that override |
+| `template reset NAME` | Remove the user override |
+| `template apply NAME PATH [--force]` | Write the template's native files into PATH and pin them as a profile |
+
+See [Role templates](../guides/templates.md).
 
 `agent-sessions protocol` reports supported managed receipt contracts without starting a host.
 

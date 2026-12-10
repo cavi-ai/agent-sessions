@@ -43,6 +43,10 @@
           "path": "guides/profiles.md"
         },
         {
+          "title": "Role templates",
+          "path": "guides/templates.md"
+        },
+        {
           "title": "Troubleshooting",
           "path": "guides/troubleshooting.md"
         }

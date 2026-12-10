@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-VERSION = "0.5.1"
+VERSION = "0.6.0"
 ACTIVE_MINUTES = 30
 DIRECTORY_MESSAGE_HOURS = 24
 TAIL_BYTES = 2_000_000
