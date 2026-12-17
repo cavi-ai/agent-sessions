@@ -23,7 +23,8 @@ AUTH = {
     'codex': (['codex', 'login', 'status'], ['codex', 'login']),
     'agy': (['agy', 'login', '--status'], ['agy', 'login']),
     'opencode': (['opencode', 'auth', 'list'], ['opencode', 'auth', 'login']),
-    'pi': (['pi', 'auth', 'check', '--json', '--provider'], ['pi', 'auth', 'login']),
+    'pi': (['pi', 'auth', 'check', '--json', '--no-refresh', '--provider'],
+           ['pi', 'auth', 'login']),
 }
 CREDENTIAL_ENV = re.compile(
     r'(?:^|_)(?:API_?KEY|ACCESS_KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIALS?)(?:_|$)', re.I)
@@ -91,6 +92,8 @@ def auth_status(profile, provider=None):
         try:
             state = json.loads(done.stdout)
         except ValueError:
+            state = {}
+        if not isinstance(state, dict):
             state = {}
         if profile['host'] == 'claude':
             result['logged_in'] = state.get('loggedIn') is True
@@ -235,6 +238,7 @@ def _required_env(profile):
 
 def inventory(profile):
     """Free, static view of what a launch of this profile starts with."""
+    profiles.argv(profile)
     native = _native(profile)
     instructions = _instruction_files(profile['host'], profile['cwd'])
     hook = hooks.hook_status(profile['host'])
@@ -259,7 +263,6 @@ def inventory(profile):
     return {
         'profile': profile['id'], 'name': profile['name'], 'host': profile['host'],
         'cwd': profile['cwd'], 'model': native['model'], 'effort': native['effort'],
-        'launch': profiles.argv(profile),
         'system_prompt': native['system_prompt'], 'instructions': instructions,
         'mcp': native['mcp'], 'hooks': {'registered': hook['installed'], 'path': hook['path']},
         'environment': {'removed': stripped, 'credentials': credentials,
@@ -399,8 +402,14 @@ def probe_argv(profile, prompt=PROBE_PROMPT):
 def probe(profile, prompt=PROBE_PROMPT, timeout=300):
     """One headless turn through the profile launch; reports reply, usage and host inventory."""
     command = probe_argv(profile, prompt)
+    return _run_probe(profile, command, timeout)
+
+
+def _run_probe(profile, command, timeout):
+    if not math.isfinite(timeout) or timeout <= 0:
+        raise profiles.ProfileError('probe timeout must be a finite positive number')
     env = _environment(profile, {'AGENT_SESSIONS_PROFILE_ID': profile['id']})
-    result = {'argv': command, 'ok': False}
+    result = {'ok': False}
     started = time.monotonic()
     try:
         process = subprocess.Popen(command, cwd=profile['cwd'], env=env,
@@ -413,16 +422,17 @@ def probe(profile, prompt=PROBE_PROMPT, timeout=300):
         out, err = process.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
-            os.killpg(process.pid, signal.SIGTERM)
+            os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        out, err = process.communicate()
-        result['error'] = f'no result within {timeout:g}s'
+        process.stdout.close()
+        process.stderr.close()
+        process.wait(timeout=5)
+        return {**result, 'seconds': round(time.monotonic() - started, 2),
+                'exit_code': process.returncode, 'error': f'no result within {timeout:g}s'}
     result['seconds'] = round(time.monotonic() - started, 2)
     result['exit_code'] = process.returncode
     parsed = PARSERS[profile['host']](events_from(out))
-    if 'error' in result:
-        parsed.pop('error', None)
     result.update(parsed)
     result['ok'] = (process.returncode == 0 and not result.get('error')
                     and bool((result.get('reply') or '').strip()))

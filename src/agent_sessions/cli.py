@@ -360,7 +360,11 @@ def _handle_profile_check(args):
                       "host": profile["host"], **outcome}
         print(json.dumps(result, indent=2) if args.json
               else doctor.render_auth(args.target, profile["host"], status))
-        return 1 if status["logged_in"] is False else 0
+        return int(
+            status.get("exit_code") != 0
+            or status["logged_in"] is False
+            or result.get("exit_code", 0) != 0
+        )
     targets = args.targets or list(templates.load_all())
     rows, failed = [], False
     for target in targets:
