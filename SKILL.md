@@ -1,6 +1,6 @@
 ---
 name: agent-sessions
-description: Use before changing a repository that another Claude, Codex, Antigravity (agy), OpenCode, or pi session may be working in, or when asked to message, find, coordinate with or create a partner agent session. Lists active sessions with their worktree, branch and uncommitted files, and leaves messages for them.
+description: Use before changing a repository that another Claude, Codex, Antigravity (agy), OpenCode, or pi session may be working in, or when asked to message, find, coordinate with or create a partner agent session, or to sign in, inspect or measure a worker profile. Lists active sessions with their worktree, branch and uncommitted files, and leaves messages for them.
 ---
 
 # agent-sessions
@@ -183,3 +183,37 @@ persona already carries the role. `template set NAME --model/--effort/--persona`
 (and `--tools` for an Antigravity custom agent) changes a template for this user; `template reset NAME` restores the stock values.
 `apply` stops when a template-owned file already differs; pass `--force` only when
 the user wants it replaced.
+
+## Checking and measuring profiles
+
+Each command takes a saved profile ID or a template name. A template name runs from
+its baseline directory, `$AGENT_SESSIONS_DATA/baselines/NAME`, an empty Git
+repository, so the numbers show the role before any project adds to it.
+
+- `agent-sessions profile login TARGET --status` reports the host's native sign-in
+  state. `agent-sessions profile login TARGET` starts the host's own sign-in
+  (`claude auth login`, `codex login`, `agy login`, `opencode auth login` or
+  `pi auth login PROVIDER`), which needs the user's browser or device approval.
+  pi needs `--provider NAME`.
+- `agent-sessions profile doctor [TARGET ...]` makes no model call. It lists the
+  standing prompt, the instruction files Claude Code, Codex, OpenCode or pi read at
+  start, pinned and
+  inherited MCP servers, hook registration, removed session variables and the names
+  of inherited credential variables, with an estimated token count, and warns about
+  context from outside the profile. Without targets it checks every template. Run it
+  before handing a profile to a worker and clear its warnings: pin the MCP servers
+  the role needs (`mcp_servers` for Codex, `.mcp.json` for Claude Code), keep the
+  worker directory away from broad instruction files, and unset credentials the
+  worker does not need.
+- `agent-sessions profile doctor TARGET --probe` adds one headless turn and the
+  host's own starting inventory: tools, MCP servers, skills, plugins, output style and
+  memory for Claude Code; tools for Antigravity.
+- `agent-sessions --json profile test TARGET ...` checks sign-in and runs one
+  headless turn per Claude Code, Codex or Antigravity profile through its launch. Each
+  record has `usage.input_tokens` (the whole first-turn prompt, cached parts
+  included), `cached_input_tokens`, `output_tokens`, `cost_usd` (reported by
+  Claude Code; null otherwise) and the host inventory. Compare `input_tokens`
+  across profiles to measure what each costs, trim the profile, and test again. Exit
+  status 0 means every turn replied.
+- Every test or probe turn is billed to the signed-in account. Run them one at a time
+  and only when the measurement is needed.

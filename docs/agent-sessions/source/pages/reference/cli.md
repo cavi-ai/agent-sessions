@@ -96,6 +96,13 @@ See [Partner sessions](../guides/partners.md).
 | `profile show PROFILE_ID` | Validate and inspect a saved profile |
 | `profile launch PROFILE_ID [--pair PAIR_ID] [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Start a native host through the guarded launcher (`--print`/`--headless` for `agy`, `codex` and `claude`, excluding `--pair`; `--output-format` for `agy`) |
 | `profile launch PROFILE_ID --resume SESSION_ID [--dry-run] [--print PROMPT] [--headless] [--output-format FMT]` | Resume a bound native session |
+| `profile login TARGET [--status] [--provider NAME]` | Run the host's native sign-in for a profile, or check it with `--status` (`--provider` for pi) |
+| `profile doctor [TARGET ...] [--probe] [--timeout SECONDS]` | Show each profile's starting context, inherited context and estimated size without a model call; `--probe` adds one headless turn with host-reported tools and usage |
+| `profile test TARGET ... [--prompt TEXT] [--timeout SECONDS] [--provider NAME]` | Check sign-in and measure one headless turn per profile (`agy`, `codex` and `claude`) |
+
+`TARGET` is a saved profile ID or a template name; a template runs from
+`$AGENT_SESSIONS_DATA/baselines/NAME`. `profile doctor` without targets checks every
+template. Use the global `--json` option for one record per target.
 
 Repeat `--file` to pin multiple extra files. A real launch replaces the CLI process
 with the native host. A dry run prints its command, working directory and profile
