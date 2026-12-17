@@ -43,6 +43,7 @@ class DoctorTests(Machine):
         self.assertEqual(reviewer['mcp'], {'pinned': [], 'inherited': ['fixture'], 'strict': False})
         self.assertTrue(any('user config servers: fixture' in f for f in reviewer['findings']))
         self.assertFalse(reviewer['hooks']['registered'])
+        self.assertNotIn('launch', reviewer)
 
     def test_test_and_login_name_unsupported_routes(self):
         worker = self.root / 'opencode-worker'
@@ -61,6 +62,15 @@ class DoctorTests(Machine):
 
 
 class UsageParsingTests(unittest.TestCase):
+    def test_result_received_before_deadline_does_not_make_a_stalled_child_successful(self):
+        event = {'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'OK'}}
+        code = f'import time; print({json.dumps(event)!r}, flush=True); time.sleep(10)'
+        profile = {'cwd': str(TESTS_DIR), 'host': 'codex', 'id': 'timeout-test'}
+        outcome = doctor._run_probe(profile, [sys.executable, '-c', code], timeout=0.5)
+        self.assertFalse(outcome['ok'])
+        self.assertEqual(outcome['error'], 'no result within 0.5s')
+        self.assertNotIn('argv', outcome)
+
     def test_first_turn_usage_counts_the_whole_prompt_for_each_host(self):
         context = json.dumps({'hookSpecificOutput': {'hookEventName': 'SessionStart',
                                                      'additionalContext': 'peer list'}})

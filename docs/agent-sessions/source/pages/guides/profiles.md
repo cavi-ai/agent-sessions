@@ -71,7 +71,7 @@ launch environment, then checks the result. `--status` only checks.
 | Codex | `codex login` | `codex login status` |
 | Antigravity | `agy login` | `agy login --status` |
 | OpenCode | `opencode auth login` | `opencode auth list`, which lists stored credentials without a verdict for the pinned provider |
-| pi | `pi auth login PROVIDER` | `pi auth check --provider PROVIDER`; pass `--provider PROVIDER` |
+| pi | `pi auth login PROVIDER` | `pi auth check --no-refresh --provider PROVIDER`; pass `--provider PROVIDER` |
 
 `profile doctor` makes no model call. For each profile it lists what a launch
 starts with: the pinned standing prompt, instruction files the host reads at start
