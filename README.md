@@ -89,6 +89,21 @@ agent-sessions template set coder --effort xhigh
 
 Change any field with `template set`; see [role templates](docs/agent-sessions/source/pages/guides/templates.md).
 
+### Check what a profile starts with and what it costs
+
+```sh
+agent-sessions profile login planner --status
+agent-sessions profile doctor
+agent-sessions profile test reviewer coder
+```
+
+`profile login` runs the host's own sign-in for a profile or template. `profile doctor`
+lists each template's starting context and warns about instructions, MCP servers and
+credentials it inherits from outside the profile, without a model call. `profile test`
+runs one headless turn and reports the reply, the input tokens of the whole first
+prompt and the host-reported cost. Add `--json` before `profile` for records other
+tools can read. See [measuring profiles](docs/agent-sessions/source/pages/guides/profiles.md#sign-in-test-and-measure-a-profile).
+
 Find an existing peer before starting shared-project work or expensive tests:
 
 ```sh

@@ -6,9 +6,10 @@ import argparse
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 
-from . import hooks, hosts, partners, paths, profiles, queue, templates
+from . import doctor, hooks, hosts, partners, paths, profiles, queue, templates
 
 
 def resource_parser(sub):
@@ -150,6 +151,34 @@ def _build_parser():
         choices=("text", "json", "stream-json"),
         help="output format for headless mode (agy)",
     )
+    target_help = "saved profile id or template name (a template runs from its baseline directory)"
+    login_profile = profile_actions.add_parser(
+        "login", help="sign in to the profile's native host, or check with --status"
+    )
+    login_profile.add_argument("target", help=target_help)
+    login_profile.add_argument(
+        "--status", action="store_true", help="only report the native sign-in state"
+    )
+    login_profile.add_argument("--provider", help="provider to sign in to or check (pi)")
+    doctor_profile = profile_actions.add_parser(
+        "doctor", help="starting context, inherited leaks and estimated size of profiles"
+    )
+    doctor_profile.add_argument(
+        "targets", nargs="*", help=target_help + " (default: every template)"
+    )
+    doctor_profile.add_argument(
+        "--probe",
+        action="store_true",
+        help="also run one headless turn and add host-reported tools, servers and usage",
+    )
+    doctor_profile.add_argument("--timeout", type=float, default=300, help="seconds per turn")
+    testing_profile = profile_actions.add_parser(
+        "test", help="sign-in state and one measured headless turn per profile"
+    )
+    testing_profile.add_argument("targets", nargs="+", help=target_help)
+    testing_profile.add_argument("--prompt", default=doctor.PROBE_PROMPT, help="turn prompt")
+    testing_profile.add_argument("--timeout", type=float, default=300, help="seconds per turn")
+    testing_profile.add_argument("--provider", help="provider for the sign-in check (pi)")
     templating = sub.add_parser(
         "template", help="role templates: host, model, effort and persona for a profile"
     )
@@ -316,6 +345,49 @@ def _handle_hook(args):
     return 0
 
 
+def _handle_profile_check(args):
+    """profile login, doctor and test: one record per target; failures stay per target."""
+    if args.profile_action == "login":
+        profile = doctor.resolve(args.target)
+        if args.status:
+            status = doctor.auth_status(profile, args.provider)
+            result = {"target": args.target, "profile": profile["id"],
+                      "host": profile["host"], "status": status}
+        else:
+            outcome = doctor.login(profile, args.provider)
+            status = outcome["status"]
+            result = {"target": args.target, "profile": profile["id"],
+                      "host": profile["host"], **outcome}
+        print(json.dumps(result, indent=2) if args.json
+              else doctor.render_auth(args.target, profile["host"], status))
+        return int(
+            status.get("exit_code") != 0
+            or status["logged_in"] is False
+            or result.get("exit_code", 0) != 0
+        )
+    targets = args.targets or list(templates.load_all())
+    rows, failed = [], False
+    for target in targets:
+        try:
+            profile = doctor.resolve(target)
+            if args.profile_action == "doctor":
+                row = doctor.doctor(profile, args.probe, args.timeout)
+                text = doctor.render_doctor(target, row)
+                failed |= bool(args.probe and not row["probe"]["ok"])
+            else:
+                row = doctor.test(profile, args.prompt, args.timeout, args.provider)
+                text = doctor.render_test(target, row)
+                failed |= not row["probe"]["ok"]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            row, text, failed = {"error": str(exc)}, f"{target}: {exc}", True
+        rows.append({"target": target, **row})
+        if not args.json:
+            print(text, flush=True)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+    return 1 if failed else 0
+
+
 def _handle_template(args):
     action = args.template_action
     if action == "list":
@@ -406,6 +478,8 @@ def _main(argv=None):
         )
 
     if args.command == "profile":
+        if args.profile_action in ("login", "doctor", "test"):
+            return _handle_profile_check(args)
         if args.profile_action == "create":
             result = profiles.capture(args.host, args.path, args.name, args.file)
             paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
