@@ -379,6 +379,23 @@ def attach_partner(session_id, caller_id, found, profile_id=None):
     return pair
 
 
+def launch_environment(profile, marker=None):
+    """The caller's environment with foreign session identities removed, plus the marker."""
+    env = {**os.environ, **(marker or {})}
+    for var in paths.FOREIGN_SESSION_ENVS:
+        env.pop(var, None)
+    if profile["host"] == "opencode":
+        # Keep native project configuration enabled and ignore inherited overrides.
+        for var in (
+            "OPENCODE_CONFIG_PROJECT_DISABLE",
+            "OPENCODE_DISABLE_PROJECT_CONFIG",
+            "OPENCODE_CONFIG",
+            "OPENCODE_CONFIG_CONTENT",
+        ):
+            env.pop(var, None)
+    return env
+
+
 def launch_profile(
     profile_id,
     session_id=None,
@@ -433,18 +450,7 @@ def launch_profile(
             f"{hook_info['path']}; run 'agent-sessions configure {profile['host']}'",
             file=sys.stderr,
         )
-    env = {**os.environ, **marker}
-    for var in paths.FOREIGN_SESSION_ENVS:
-        env.pop(var, None)
-    if profile["host"] == "opencode":
-        # Keep native project configuration enabled and ignore inherited overrides.
-        for var in (
-            "OPENCODE_CONFIG_PROJECT_DISABLE",
-            "OPENCODE_DISABLE_PROJECT_CONFIG",
-            "OPENCODE_CONFIG",
-            "OPENCODE_CONFIG_CONTENT",
-        ):
-            env.pop(var, None)
+    env = launch_environment(profile, marker)
 
     def attempt(original, pair=None):
         try:

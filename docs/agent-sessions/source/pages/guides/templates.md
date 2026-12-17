@@ -62,6 +62,20 @@ Each worker directory holds one template per host: `planner` and `advisor` both
 write `.claude/settings.local.json`, so give them separate directories. A
 `coder` and a `reviewer` can share a checkout because they use different hosts.
 
+## Check and measure a role
+
+```sh
+agent-sessions profile doctor
+agent-sessions profile test reviewer coder
+```
+
+Both commands accept template names and apply each template to its own baseline
+directory, `$AGENT_SESSIONS_DATA/baselines/NAME`. `profile doctor` lists each
+role's starting context and what it inherits from outside the template, without a
+model call; `profile test` checks sign-in and runs one headless turn per role,
+reporting its reply and token usage. See
+[Sign in, test and measure a profile](profiles.md#sign-in-test-and-measure-a-profile).
+
 ## Change a template
 
 ```sh
