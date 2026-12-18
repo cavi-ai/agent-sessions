@@ -45,6 +45,12 @@ def read_pair(pair_id):
             paths.validate_session_id(end.get("id"))
     if pair.get("profile") is not None:
         profiles.identifier(pair["profile"])
+    if "selection" in pair:
+        selection = pair["selection"]
+        if (not isinstance(selection, dict) or pair.get("profile") is None
+                or pair["partner"]["host"] != "opencode"):
+            raise profiles.ProfileError("invalid partner selection")
+        profiles.selection_keys(selection)
     if pair["status"] == "completed":
         completion = pair.get("completion")
         if (
@@ -217,7 +223,8 @@ def _ambiguity_error(role, session_id, matches):
     return f"{role} session {session_id} is ambiguous within host {matched_hosts[0]}"
 
 
-def create_partner(host, directory, brief, caller_id, found, project_id=None, profile_id=None):
+def create_partner(host, directory, brief, caller_id, found, project_id=None, profile_id=None,
+                   *, selection=None):
     """Persist a native Codex creation request or a Claude/Antigravity/OpenCode/pi invitation."""
     host = profiles.normalize_host(host)
     if host not in paths.HOSTS:
@@ -233,6 +240,8 @@ def create_partner(host, directory, brief, caller_id, found, project_id=None, pr
         raise ValueError(f"partner directory does not exist: {root}")
     if not brief.strip():
         raise ValueError("partner brief must not be empty")
+    if selection is not None and not profile_id:
+        raise profiles.ProfileError("named selections require a pinned profile")
     if profile_id:
         profile = profiles.load(paths.data_dir(), profile_id)
         if profile["host"] != host or paths.resolved(profile["cwd"]) != root:
@@ -250,6 +259,8 @@ def create_partner(host, directory, brief, caller_id, found, project_id=None, pr
         },
         "partner": {"host": host, "id": None, "cwd": root},
     }
+    if selection is not None:
+        pair["selection"] = profiles.resolve_selection(profile, selection)
     command = shlex.join([sys.executable, "-m", "agent_sessions", "partner", "connect", pair["id"]])
     prompt = (
         f"{brief}\n\nPartner pair: {pair['id']}. Caller: {caller['host']} {caller_id}. "
@@ -259,11 +270,12 @@ def create_partner(host, directory, brief, caller_id, found, project_id=None, pr
     path = paths.pair_path(pair["id"])
     if profile_id:
         bootstrap = (
-            f"Register this partner session only. Pair: {pair['id']}. "
+            f"Register this partner session first. Pair: {pair['id']}. "
             f"Caller: {caller['host']} {caller_id}. Work in {root}.\n"
             f"Connect with:\n{command}\n"
-            "Report the connection result, then wait for the caller to send work. "
-            "Do not start other work if connection fails."
+            "When the connection succeeds, its result holds your work in the `brief` field: "
+            "carry it out, then report to the caller. "
+            "Do not start any work if the connection fails."
         )
         pair.update(
             profile=profile_id,
@@ -321,6 +333,9 @@ def check_partner_profile(pair, session_id):
         or receipt["state"] != "configured"
         or receipt["host"] != profile["host"]
         or paths.resolved(receipt["cwd"]) != paths.resolved(profile["cwd"])
+        or receipt.get("selection") != (
+            profiles.selection_keys(pair["selection"]) if "selection" in pair else None
+        )
     ):
         raise profiles.ProfileError(
             "partner has no matching profile launch receipt; use profile launch"
@@ -358,6 +373,10 @@ def attach_partner(session_id, caller_id, found, profile_id=None):
         pair["partner"]["host_id"] = "local"
     if profile_id:
         pair["profile"] = profile_id
+        receipt = profiles.binding(paths.data_dir(), session_id)
+        if receipt and receipt.get("selection") is not None:
+            profile = profiles.load(paths.data_dir(), profile_id)
+            pair["selection"] = profiles.resolve_selection(profile, receipt["selection"])
         profile = check_partner_profile(pair, session_id)
         if profile["host"] != peer["host"] or paths.resolved(profile["cwd"]) != peer_cwd:
             raise profiles.ProfileError("existing worker host/directory does not match the profile")
@@ -378,61 +397,11 @@ def attach_partner(session_id, caller_id, found, profile_id=None):
     return pair
 
 
-def launch_profile(
-    profile_id,
-    session_id=None,
-    pair_id=None,
-    dry_run=False,
-    prompt=None,
-    headless=False,
-    output_format=None,
-):
-    profile = profiles.load(paths.data_dir(), profile_id)
-    if session_id:
-        paths.validate_session_id(session_id)
-        if (profile["host"], session_id) in completed_workers(all_pairs()):
-            raise profiles.ProfileError("completed worker requires a new active pair before resume")
-        receipt = profiles.binding(paths.data_dir(), session_id)
-        if not receipt or receipt["profile"] != profile_id:
-            raise profiles.ProfileError("session is not bound to this profile")
-    if pair_id:
-        pair = read_pair(pair_id)
-        if pair.get("profile") != profile_id:
-            raise profiles.ProfileError("pair uses a different profile")
-        if pair["status"] == "completed":
-            raise profiles.ProfileError("completed pair cannot be resumed")
-        if not session_id:
-            if headless or prompt is not None or output_format is not None:
-                raise profiles.ProfileError(
-                    "cannot combine --print/--headless with initial --pair bootstrap"
-                )
-            if pair["status"] != "needs_profile_launch":
-                raise profiles.ProfileError(
-                    "partner launch outcome may exist; inspect and resume, never replay"
-                )
-            prompt = pair["invitation"]
-    command = profiles.argv(
-        profile, session_id, prompt, headless=headless, output_format=output_format
-    )
-    marker = {"AGENT_SESSIONS_PROFILE_ID": profile_id}
-    if dry_run:
-        return {
-            "profile": profile_id,
-            "host": profile["host"],
-            "cwd": profile["cwd"],
-            "argv": command,
-            "environment": marker,
-        }
-    from . import hooks
-
-    hook_info = hooks.hook_status(profile["host"])
-    if not hook_info["installed"]:
-        print(
-            f"agent-sessions: warning: {profile['host']} hooks are not registered in "
-            f"{hook_info['path']}; run 'agent-sessions configure {profile['host']}'",
-            file=sys.stderr,
-        )
-    env = {**os.environ, **marker}
+def launch_environment(profile, marker=None):
+    """The caller's environment with foreign session identities removed, plus the marker."""
+    env = {**os.environ, **(marker or {})}
+    if not marker or profiles.SELECTION_ENV not in marker:
+        env.pop(profiles.SELECTION_ENV, None)
     for var in paths.FOREIGN_SESSION_ENVS:
         env.pop(var, None)
     if profile["host"] == "opencode":
@@ -444,6 +413,80 @@ def launch_profile(
             "OPENCODE_CONFIG_CONTENT",
         ):
             env.pop(var, None)
+    return env
+
+
+def launch_profile(
+    profile_id,
+    session_id=None,
+    pair_id=None,
+    dry_run=False,
+    prompt=None,
+    headless=False,
+    output_format=None,
+):
+    profile = profiles.load(paths.data_dir(), profile_id)
+    selection = None
+    pair_selection = None
+    if session_id:
+        paths.validate_session_id(session_id)
+        if (profile["host"], session_id) in completed_workers(all_pairs()):
+            raise profiles.ProfileError("completed worker requires a new active pair before resume")
+        receipt = profiles.binding(paths.data_dir(), session_id)
+        if not receipt or receipt["profile"] != profile_id:
+            raise profiles.ProfileError("session is not bound to this profile")
+        selection = receipt.get("selection")
+    if pair_id:
+        pair = read_pair(pair_id)
+        if pair.get("profile") != profile_id:
+            raise profiles.ProfileError("pair uses a different profile")
+        if pair["status"] == "completed":
+            raise profiles.ProfileError("completed pair cannot be resumed")
+        pair_selection = pair.get("selection")
+        if selection is not None or pair_selection is not None:
+            pair_keys = profiles.selection_keys(pair_selection) if pair_selection is not None else None
+            if session_id and (pair["partner"]["id"] != session_id or selection != pair_keys):
+                raise profiles.ProfileError("session does not match the selected partner")
+            selection = pair_keys
+        if not session_id:
+            if headless or prompt is not None or output_format is not None:
+                raise profiles.ProfileError(
+                    "cannot combine --print/--headless with initial --pair bootstrap"
+                )
+            if pair["status"] != "needs_profile_launch":
+                raise profiles.ProfileError(
+                    "partner launch outcome may exist; inspect and resume, never replay"
+                )
+            prompt = pair["invitation"]
+    effective = profiles.resolve_selection(profile, selection) if selection is not None else None
+    if pair_id and effective != pair_selection:
+        raise profiles.ProfileError("partner selection differs from the pinned configuration")
+    command = profiles.argv(
+        profile, session_id, prompt, headless=headless, output_format=output_format,
+        selection=selection,
+    )
+    marker = {"AGENT_SESSIONS_PROFILE_ID": profile_id}
+    if selection is not None:
+        marker[profiles.SELECTION_ENV] = json.dumps(selection, sort_keys=True)
+    if dry_run:
+        return {
+            "profile": profile_id,
+            "host": profile["host"],
+            "cwd": profile["cwd"],
+            "argv": command,
+            "environment": marker,
+            **({"selection": effective} if effective is not None else {}),
+        }
+    from . import hooks
+
+    hook_info = hooks.hook_status(profile["host"])
+    if not hook_info["installed"]:
+        print(
+            f"agent-sessions: warning: {profile['host']} hooks are not registered in "
+            f"{hook_info['path']}; run 'agent-sessions configure {profile['host']}'",
+            file=sys.stderr,
+        )
+    env = launch_environment(profile, marker)
 
     def attempt(original, pair=None):
         try:
@@ -468,6 +511,8 @@ def launch_profile(
                     raise profiles.ProfileError(
                         "partner launch already attempted; inspect before retrying"
                     )
+                if pair.get("profile") != profile_id or pair.get("selection") != pair_selection:
+                    raise profiles.ProfileError("partner profile or selection changed before launch")
                 pair["status"] = "profile_launch_pending"
                 paths.write_json(paths.pair_path(pair_id), pair)
                 attempt(original, pair)

@@ -1,12 +1,11 @@
 {
   "name": "agent-sessions",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Coordinate local agent sessions with scoped workers and queued handoffs.",
   "author": {
     "name": "CAVI AI"
   },
-  "homepage": "https://github.com/cavi-ai/agent-sessions",
-  "repository": "https://github.com/cavi-ai/agent-sessions",
+  "homepage": "https://cavi-ai.xyz/products/agent-sessions/",
   "license": "MIT",
   "keywords": [
     "agent-sessions",

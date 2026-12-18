@@ -1,12 +1,12 @@
 ---
 name: agent-sessions
-description: Use before changing a repository that another Claude, Codex, Antigravity (agy), OpenCode, or pi session may be working in, or when asked to message, find, coordinate with or create a partner agent session. Lists active sessions with their worktree, branch and uncommitted files, and leaves messages for them.
+description: Use before changing a repository that another Claude, Codex, Antigravity (agy), OpenCode, or pi session may be working in, or when asked to message, find, coordinate with or create a partner agent session, or to sign in, inspect or measure a worker profile. Lists active sessions with their worktree, branch and uncommitted files, and leaves messages for them.
 ---
 
 # agent-sessions
 
 Install the Agent Sessions CLI separately and use `agent-sessions` for these commands.
-See the [installation guide](https://github.com/cavi-ai/agent-sessions/blob/main/docs/agent-sessions/source/pages/introduction/installation.md).
+See the [installation guide](https://cavi-ai.xyz/docs/agent-sessions/introduction/installation/).
 
 - Start coordinated work with `agent-sessions inbox`. For shared projects or heavy tests, find existing peers before creating a partner:
 
@@ -52,7 +52,7 @@ verified cleanup evidence. Unknown outcomes keep the reservation. One peer
 message may settle test order or divide shards among open sessions. Avoid
 repeated waiting, started, released or status messages. Do not bypass a broker.
 
-Read [queued resources](https://github.com/cavi-ai/agent-sessions/blob/main/docs/agent-sessions/source/pages/guides/resources.md) for
+Read [queued resources](https://cavi-ai.xyz/docs/agent-sessions/guides/resources/) for
 request identity, FIFO admission, lease generations and scoped terminal events.
 Use peer messages for an actual decision or necessary source-ownership handoff.
 Do not turn resource bookkeeping or acknowledgements into model turns.
@@ -150,12 +150,15 @@ Additional relative configuration/skill files use `--file PATH`.
 Pass `--profile PROFILE_ID` to `partner codex`, `partner claude`, `partner agy`, `partner opencode`, or `partner pi`.
 A profiled partner returns a `profile launch` command instead of a broad native creation
 request. Run the exact returned command once; an uncertain launch remains pending.
-The bootstrap only connects and reports its result. After connection succeeds,
-send the saved pair `brief` through the host's authorized follow-up or inbox route.
+The bootstrap connects first. A successful connection returns the saved pair `brief`,
+which the worker carries out; a failed connection starts no work. Do not send the brief again.
 Use `partner resume PAIR_ID` to reopen the same worker with its configuration.
 `--dry-run` shows launch/resume arguments without starting a host. For `agy`,
-`profile launch` and `partner resume` also support `--print 'PROMPT'`, `--headless`,
-and `--output-format text|json|stream-json` (not combinable with initial `--pair`).
+`codex` and `claude`, `profile launch` and `partner resume` also support
+`--print 'PROMPT'` and `--headless` (not combinable with initial `--pair`);
+`--output-format text|json|stream-json` applies to `agy`.
+An OpenCode profile whose `opencode.json` sets `default_agent` or `model` runs its
+first turn with `opencode run`, naming them, and exits when the turn ends.
 
 Manual profile launch/resume requires updated hooks installed and trusted by the host,
 including `PreToolUse`. Bound-profile mismatches fail closed before prompts/supported
@@ -167,3 +170,50 @@ Managed `partner run` uses the direct checks described above instead of these ho
 Profile hashes and hook bindings verify launch configuration, not the native
 tool catalog or a security sandbox. Verify effective capabilities separately.
 An existing ordinary chat cannot become profiled merely by attaching it.
+
+## Role templates
+
+Stock templates pin a host, model, effort and persona: `planner` (Claude, opus,
+xhigh), `advisor` (Claude, fable, xhigh), `coder` (agy, gemini-4-neon, high) and
+`reviewer` (Codex, gpt-6.2-sol, xhigh). `agent-sessions template list` shows them
+and `template show NAME` prints the persona. `template apply NAME PATH` writes the
+native files into PATH and prints the pinned profile; launch it with
+`profile launch PROFILE_ID --print 'TASK'` and send only the task, since the
+persona already carries the role. `template set NAME --model/--effort/--persona`
+(and `--tools` for an Antigravity custom agent) changes a template for this user; `template reset NAME` restores the stock values.
+`apply` stops when a template-owned file already differs; pass `--force` only when
+the user wants it replaced.
+
+## Checking and measuring profiles
+
+Each command takes a saved profile ID or a template name. A template name runs from
+its baseline directory, `$AGENT_SESSIONS_DATA/baselines/NAME`, an empty Git
+repository, so the numbers show the role before any project adds to it.
+
+- `agent-sessions profile login TARGET --status` reports the host's native sign-in
+  state. `agent-sessions profile login TARGET` starts the host's own sign-in
+  (`claude auth login`, `codex login`, `agy login`, `opencode auth login` or
+  `pi auth login PROVIDER`), which needs the user's browser or device approval.
+  pi needs `--provider NAME`.
+- `agent-sessions profile doctor [TARGET ...]` makes no model call. It lists the
+  standing prompt, the instruction files Claude Code, Codex, OpenCode or pi read at
+  start, pinned and
+  inherited MCP servers, hook registration, removed session variables and the names
+  of inherited credential variables, with an estimated token count, and warns about
+  context from outside the profile. Without targets it checks every template. Run it
+  before handing a profile to a worker and clear its warnings: pin the MCP servers
+  the role needs (`mcp_servers` for Codex, `.mcp.json` for Claude Code), keep the
+  worker directory away from broad instruction files, and unset credentials the
+  worker does not need.
+- `agent-sessions profile doctor TARGET --probe` adds one headless turn and the
+  host's own starting inventory: tools, MCP servers, skills, plugins, output style and
+  memory for Claude Code; tools for Antigravity.
+- `agent-sessions --json profile test TARGET ...` checks sign-in and runs one
+  headless turn per Claude Code, Codex or Antigravity profile through its launch. Each
+  record has `usage.input_tokens` (the whole first-turn prompt, cached parts
+  included), `cached_input_tokens`, `output_tokens`, `cost_usd` (reported by
+  Claude Code; null otherwise) and the host inventory. Compare `input_tokens`
+  across profiles to measure what each costs, trim the profile, and test again. Exit
+  status 0 means every turn replied.
+- Every test or probe turn is billed to the signed-in account. Run them one at a time
+  and only when the measurement is needed.

@@ -40,6 +40,79 @@ agent-sessions profile create codex /path/to/worker modeler --file skills/modeli
 Pinned files must be regular files within the worker directory, without symlinks.
 A profile supports up to 16 files, each at most 2 MiB.
 
+To give a worker a standing system prompt, pin `.claude/persona.md` in a Claude
+profile (launched with `--append-system-prompt-file`), set
+`developer_instructions` in a Codex profile's `.codex/config.toml`, or write the
+prompt in an Antigravity custom agent's body. [Role templates](templates.md)
+write these files, with the model and effort, in one step.
+
+## Sign in, test and measure a profile
+
+Each of these commands takes a saved profile ID or a template name. A template
+name applies that template to its own baseline directory,
+`$AGENT_SESSIONS_DATA/baselines/NAME`, an empty Git repository, so the result
+shows what the role starts with before any project adds to it.
+
+```sh
+agent-sessions profile login reviewer --status
+agent-sessions profile login reviewer
+agent-sessions profile doctor
+agent-sessions profile doctor planner --probe
+agent-sessions profile test reviewer coder PROFILE_ID
+agent-sessions --json profile test PROFILE_ID
+```
+
+`profile login` runs the host's own sign-in in the profile directory with the
+launch environment, then checks the result. `--status` only checks.
+
+| Host | Sign-in | Check |
+| --- | --- | --- |
+| Claude Code | `claude auth login` | `claude auth status` |
+| Codex | `codex login` | `codex login status` |
+| Antigravity | `agy login` | `agy login --status` |
+| OpenCode | `opencode auth login` | `opencode auth list`, which lists stored credentials without a verdict for the pinned provider |
+| pi | `pi auth login PROVIDER` | `pi auth check --no-refresh --provider PROVIDER`; pass `--provider PROVIDER` |
+
+`profile doctor` makes no model call. For each profile it lists what a launch
+starts with: the pinned standing prompt, instruction files the host reads at start
+from the worker directory, its parent directories and the user configuration
+(Claude Code, Codex, OpenCode and pi),
+pinned and inherited MCP servers, hook registration, the session variables the
+launcher removes and the names of credential variables the worker inherits. It
+estimates the tokens these files add at about four bytes per token and warns about
+context that comes from outside the profile. Without targets it checks every
+template.
+
+`--probe` adds one headless turn. The host then reports its own starting
+inventory: Claude Code lists its tools, MCP servers, skills, plugins, output style
+and memory location, and Antigravity lists its tools. The doctor warns about MCP
+servers the profile does not pin and about plugins, skills, output styles and
+memory that the user configuration adds.
+
+`profile test` checks sign-in, then runs one headless turn per profile, one at a
+time, through the launch that `profile launch --print` uses. The prompt is
+`Reply with the single word OK. Do not use tools.`; `--prompt` replaces it. It
+supports Claude Code, Codex and Antigravity profiles and adds only output flags:
+`--output-format stream-json --verbose --no-session-persistence` for Claude Code,
+`--json --ephemeral` for Codex and `--output-format stream-json` for Antigravity.
+It exits 0 only when every turn returned a reply. Each turn is billed to the
+signed-in account.
+
+| Field | Meaning |
+| --- | --- |
+| `usage.input_tokens` | The whole first-turn prompt, cached parts included: the starting context plus the prompt |
+| `usage.cached_input_tokens` | The part read from the provider's prompt cache |
+| `usage.cache_write_tokens` | The part written to the prompt cache |
+| `usage.output_tokens` | Reply tokens; `reasoning_tokens` counts thinking where the host reports it |
+| `cost_usd` | Cost reported by the host; Claude Code reports it, Codex and Antigravity report tokens only |
+| `native_usage` | The host's usage fields as reported |
+| `context` | The host-reported starting inventory |
+
+Compare `usage.input_tokens` across profiles to see what each one costs before
+any work. Trim a profile by pinning fewer MCP servers or tools, shortening its
+persona or keeping it away from broad instruction files, then test it again. The
+global `--json` option prints one record per target for scripts and other tools.
+
 ## Create and launch a profiled partner
 
 Use the profile ID returned above:
@@ -53,8 +126,13 @@ agent-sessions profile launch PROFILE_ID --pair PAIR_ID
 Use `partner claude` for a Claude profile or `partner agy` for an Antigravity
 profile. Profiled partners return a guarded
 launch command rather than an ordinary app creation request or path invitation.
-Run the launch once. The bootstrap connects the session before receiving the work;
-the requested task remains in the pair's `brief` until the caller sends it.
+Run the launch once. The bootstrap connects the session before receiving the work:
+a successful connection returns the pair's `brief`, which the worker carries out,
+and a failed connection starts no work.
+
+An OpenCode profile whose `opencode.json` sets `default_agent` or `model` runs that
+first turn with `opencode run`, naming the agent and model, and the command exits when
+the turn ends. `partner resume` opens the same session in the terminal UI.
 
 The hooks must be installed and trusted, including `PreToolUse`. Connection
 requires the matching hook-recorded profile binding.
@@ -72,10 +150,11 @@ For a session already bound to a profile, the equivalent direct route is:
 agent-sessions profile launch PROFILE_ID --resume SESSION_ID
 ```
 
-For Antigravity (`agy`) profiles, `profile launch` and `partner resume` also
-support non-interactive headless execution with `--print 'PROMPT'`, `--headless`,
-and `--output-format text|json|stream-json` (not combinable with initial `--pair`
-bootstrap):
+For Antigravity (`agy`), Codex and Claude Code profiles, `profile launch` and
+`partner resume` also support non-interactive headless execution with
+`--print 'PROMPT'` or `--headless` (not combinable with initial `--pair`
+bootstrap). Codex runs `codex exec` and Claude Code runs `claude -p`.
+`--output-format text|json|stream-json` applies to Antigravity:
 
 ```sh
 agent-sessions profile launch PROFILE_ID --print 'Audit src/auth.py' --output-format json
@@ -252,8 +331,10 @@ All hosts use their configured model and native permission settings. pi
 launches as `pi` (with `--session ID` on resume) in the worker directory and
 reads the pinned `.pi/settings.json` once the project is trusted in pi.
 Claude launches repeat the settings and MCP file paths with
-`--strict-mcp-config`. Codex repeats the pinned `model`,
-`model_reasoning_effort`, app, feature, MCP, plugin and skill settings as native
+`--strict-mcp-config`, and a pinned `.claude/persona.md` with
+`--append-system-prompt-file`. Codex repeats the pinned `model`,
+`model_reasoning_effort`, `developer_instructions`, app, feature, MCP, plugin and
+skill settings as native
 `-c` overrides, so they apply even when Codex does not load the worker
 directory's `.codex/config.toml`. When the profile pins both `model` and
 `model_provider`, Codex also receives the provider ID and its definition if the

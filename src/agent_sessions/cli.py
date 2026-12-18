@@ -6,9 +6,10 @@ import argparse
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 
-from . import hooks, hosts, partners, paths, profiles, queue
+from . import doctor, hooks, hosts, partners, paths, profiles, queue, templates
 
 
 def resource_parser(sub):
@@ -135,15 +136,81 @@ def _build_parser():
     launching_profile.add_argument("--pair", help="pending profile partner id")
     launching_profile.add_argument("--dry-run", action="store_true")
     launching_profile.add_argument(
-        "-p", "--print", dest="print_prompt", help="single prompt for headless execution (agy)"
+        "-p",
+        "--print",
+        dest="print_prompt",
+        help="single prompt (agy, codex, claude, or OpenCode with a named selection)",
     )
     launching_profile.add_argument(
-        "--headless", action="store_true", help="run in non-interactive headless mode (agy)"
+        "--headless",
+        action="store_true",
+        help="run in non-interactive headless mode (agy, codex, claude)",
     )
     launching_profile.add_argument(
         "--output-format",
         choices=("text", "json", "stream-json"),
         help="output format for headless mode (agy)",
+    )
+    target_help = "saved profile id or template name (a template runs from its baseline directory)"
+    login_profile = profile_actions.add_parser(
+        "login", help="sign in to the profile's native host, or check with --status"
+    )
+    login_profile.add_argument("target", help=target_help)
+    login_profile.add_argument(
+        "--status", action="store_true", help="only report the native sign-in state"
+    )
+    login_profile.add_argument("--provider", help="provider to sign in to or check (pi)")
+    doctor_profile = profile_actions.add_parser(
+        "doctor", help="starting context, inherited leaks and estimated size of profiles"
+    )
+    doctor_profile.add_argument(
+        "targets", nargs="*", help=target_help + " (default: every template)"
+    )
+    doctor_profile.add_argument(
+        "--probe",
+        action="store_true",
+        help="also run one headless turn and add host-reported tools, servers and usage",
+    )
+    doctor_profile.add_argument("--timeout", type=float, default=300, help="seconds per turn")
+    testing_profile = profile_actions.add_parser(
+        "test", help="sign-in state and one measured headless turn per profile"
+    )
+    testing_profile.add_argument("targets", nargs="+", help=target_help)
+    testing_profile.add_argument("--prompt", default=doctor.PROBE_PROMPT, help="turn prompt")
+    testing_profile.add_argument("--timeout", type=float, default=300, help="seconds per turn")
+    testing_profile.add_argument("--provider", help="provider for the sign-in check (pi)")
+    templating = sub.add_parser(
+        "template", help="role templates: host, model, effort and persona for a profile"
+    )
+    template_actions = templating.add_subparsers(dest="template_action", required=True)
+    template_actions.add_parser("list", help="merged stock and user templates")
+    showing_template = template_actions.add_parser("show", help="one template with its persona")
+    showing_template.add_argument("name")
+    setting_template = template_actions.add_parser(
+        "set", help="override template fields in the user config; an empty value clears one"
+    )
+    setting_template.add_argument("name")
+    setting_template.add_argument("--host", help="claude, codex or agy")
+    setting_template.add_argument("--model")
+    setting_template.add_argument("--effort", help=", ".join(templates.EFFORTS))
+    setting_template.add_argument("--description")
+    setting_template.add_argument(
+        "--tools", help="comma-separated Antigravity custom agent tools"
+    )
+    persona = setting_template.add_mutually_exclusive_group()
+    persona.add_argument("--persona", help="system prompt text")
+    persona.add_argument("--persona-file", help="UTF-8 file holding the system prompt")
+    resetting_template = template_actions.add_parser(
+        "reset", help="remove the user override and return to the stock template"
+    )
+    resetting_template.add_argument("name")
+    applying_template = template_actions.add_parser(
+        "apply", help="write a template's native files into PATH and pin them as a profile"
+    )
+    applying_template.add_argument("name")
+    applying_template.add_argument("path")
+    applying_template.add_argument(
+        "--force", action="store_true", help="replace template files that differ"
     )
     partnering = sub.add_parser("partner", help="invite or connect a partner session")
     actions = partnering.add_subparsers(dest="partner_action", required=True)
@@ -156,6 +223,9 @@ def _build_parser():
         creating.add_argument("brief")
         creating.add_argument("--session", help="caller session id (default: this session)")
         creating.add_argument("--profile", help="pinned native profile id")
+        if host == "opencode":
+            creating.add_argument("--model", help="provider/model from pinned OpenCode configuration")
+            creating.add_argument("--variant", help="native variant of the selected model")
         if host == "codex":
             creating.add_argument(
                 "--project-id", help="saved local project id from codex_app list_projects"
@@ -178,10 +248,15 @@ def _build_parser():
     resuming.add_argument("--session", help="caller session id (default: this session)")
     resuming.add_argument("--dry-run", action="store_true")
     resuming.add_argument(
-        "-p", "--print", dest="print_prompt", help="single prompt for headless execution (agy)"
+        "-p",
+        "--print",
+        dest="print_prompt",
+        help="single prompt (agy, codex, claude, or OpenCode with a named selection)",
     )
     resuming.add_argument(
-        "--headless", action="store_true", help="run in non-interactive headless mode (agy)"
+        "--headless",
+        action="store_true",
+        help="run in non-interactive headless mode (agy, codex, claude)",
     )
     resuming.add_argument(
         "--output-format",
@@ -273,6 +348,87 @@ def _handle_hook(args):
     return 0
 
 
+def _handle_profile_check(args):
+    """profile login, doctor and test: one record per target; failures stay per target."""
+    if args.profile_action == "login":
+        profile = doctor.resolve(args.target)
+        if args.status:
+            status = doctor.auth_status(profile, args.provider)
+            result = {"target": args.target, "profile": profile["id"],
+                      "host": profile["host"], "status": status}
+        else:
+            outcome = doctor.login(profile, args.provider)
+            status = outcome["status"]
+            result = {"target": args.target, "profile": profile["id"],
+                      "host": profile["host"], **outcome}
+        print(json.dumps(result, indent=2) if args.json
+              else doctor.render_auth(args.target, profile["host"], status))
+        return int(
+            status.get("exit_code") != 0
+            or status["logged_in"] is False
+            or result.get("exit_code", 0) != 0
+        )
+    targets = args.targets or list(templates.load_all())
+    rows, failed = [], False
+    for target in targets:
+        try:
+            profile = doctor.resolve(target)
+            if args.profile_action == "doctor":
+                row = doctor.doctor(profile, args.probe, args.timeout)
+                text = doctor.render_doctor(target, row)
+                failed |= bool(args.probe and not row["probe"]["ok"])
+            else:
+                row = doctor.test(profile, args.prompt, args.timeout, args.provider)
+                text = doctor.render_test(target, row)
+                failed |= not row["probe"]["ok"]
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            row, text, failed = {"error": str(exc)}, f"{target}: {exc}", True
+        rows.append({"target": target, **row})
+        if not args.json:
+            print(text, flush=True)
+    if args.json:
+        print(json.dumps(rows, indent=2))
+    return 1 if failed else 0
+
+
+def _handle_template(args):
+    action = args.template_action
+    if action == "list":
+        found = templates.load_all()
+        if args.json:
+            print(json.dumps(list(found.values()), indent=2))
+        else:
+            for item in found.values():
+                effort = f" ({item['effort']})" if item["effort"] else ""
+                print(
+                    f"{item['name']}: {item['host']} {item['model']}{effort} "
+                    f"[{item['source']}] {item['description']}".rstrip()
+                )
+        return 0
+    if action == "show":
+        result = templates.get(args.name)
+    elif action == "set":
+        changes = {
+            key: getattr(args, key)
+            for key in ("host", "model", "effort", "description", "persona")
+            if getattr(args, key) is not None
+        }
+        if args.tools is not None:
+            tools = [tool.strip() for tool in args.tools.split(",") if tool.strip()]
+            changes["tools"] = tools or ""
+        if args.persona_file is not None:
+            with open(args.persona_file, encoding="utf-8") as stream:
+                changes["persona"] = stream.read(templates.LIMITS["persona"] + 1)
+        result = templates.update(args.name, changes)
+    elif action == "reset":
+        result = templates.reset(args.name)
+    else:
+        result = templates.apply(args.name, args.path, args.force)
+        paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def _main(argv=None):
     args = _build_parser().parse_args(argv)
 
@@ -325,6 +481,8 @@ def _main(argv=None):
         )
 
     if args.command == "profile":
+        if args.profile_action in ("login", "doctor", "test"):
+            return _handle_profile_check(args)
         if args.profile_action == "create":
             result = profiles.capture(args.host, args.path, args.name, args.file)
             paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
@@ -344,6 +502,9 @@ def _main(argv=None):
         print(json.dumps(result, indent=2))
         return 0
 
+    if args.command == "template":
+        return _handle_template(args)
+
     if args.command == "partner" and args.partner_action == "complete":
         result = partners.complete_partner(
             args.pair_id, args.session or paths.environment_session_id(), args.stop
@@ -360,6 +521,8 @@ def _main(argv=None):
         print(
             json.dumps(result, indent=2)
             if args.json
+            else f"{result['id']} expired unclaimed at {result.get('expired_at')}"
+            if result["state"] == "expired"
             else f"{result['id']} {result['state']}: "
             + ", ".join(result.get("received_by") or [result.get("claimed_by") or "nobody yet"])
         )
@@ -492,6 +655,10 @@ def _main(argv=None):
                 output_format=args.output_format,
             )
         else:
+            model, variant = getattr(args, "model", None), getattr(args, "variant", None)
+            selection = {"model": model, "variant": variant} if (
+                model is not None or variant is not None
+            ) else None
             result = partners.create_partner(
                 args.partner_action,
                 args.path,
@@ -500,6 +667,7 @@ def _main(argv=None):
                 found,
                 getattr(args, "project_id", None),
                 args.profile,
+                selection=selection,
             )
         print(json.dumps(result, indent=2))
         return 0

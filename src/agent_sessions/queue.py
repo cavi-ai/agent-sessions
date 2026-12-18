@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import paths
@@ -246,6 +246,10 @@ def receive(session_id, cwd=None, mark=True, host=None):
         directory = paths.queue_dir(paths.path_key(root))
         for name in listing(directory):
             message = read_message(directory / name)
+            if message is not None and expired(message):
+                if mark:
+                    expire(directory / name, message)
+                continue
             if (
                 message is None
                 or not isinstance(message.get("path"), str)
@@ -273,6 +277,31 @@ def receive(session_id, cwd=None, mark=True, host=None):
                     continue
             messages.append(message)
     return messages
+
+
+def expired(message):
+    """Whether a directory message or invitation outlived DIRECTORY_MESSAGE_HOURS unclaimed."""
+    if not message.get("path"):
+        return False
+    try:
+        sent = datetime.fromisoformat(message["at"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if sent.tzinfo is None:
+        sent = sent.replace(tzinfo=timezone.utc)
+    age = datetime.now(timezone.utc) - sent
+    return age > timedelta(hours=paths.DIRECTORY_MESSAGE_HOURS)
+
+
+def expire(path, message):
+    """Move an outlived directory message to expired/ so later sessions stop receiving it."""
+    gone = paths.message_file(paths.private_dir(paths.data_dir() / "expired"), message["id"])
+    try:
+        os.rename(path, gone)
+    except FileNotFoundError:
+        return
+    paths.write_json(gone, {**message, "expired_at": paths.now()})
+    shutil.rmtree(paths.receipt_dir(message["id"]), ignore_errors=True)
 
 
 def find_message(message_id, session_id, cwd):
@@ -323,6 +352,9 @@ def claim(message_id, path, session_id, text="ready", sender_name=None):
     """Take a message this session received out of the queue and tell its sender."""
     done = paths.message_file(paths.data_dir() / "claimed", message_id)
     message = read_message(path) if path else None
+    if message and expired(message):
+        expire(path, message)
+        message = None
     if message and message.get("pair_id"):
         raise ValueError(f"claim a partner invitation with: partner connect {message['pair_id']}")
     result = take(path, message, session_id, text, sender_name) if message else None
@@ -333,12 +365,15 @@ def claim(message_id, path, session_id, text="ready", sender_name=None):
         raise ValueError(
             f"message {message_id} already claimed by {holder.get('claimed_by') or 'another session'}"
         )
+    if paths.message_file(paths.data_dir() / "expired", message_id).exists():
+        raise ValueError(f"message {message_id} expired unclaimed; ask its sender to send it again")
     raise ValueError(f"no message {message_id} in this session's queues")
 
 
 def status(message_id):
-    """Whether a message is pending, received (and by whom) or claimed."""
+    """Whether a message is pending, received (and by whom), claimed or expired."""
     done = paths.message_file(paths.data_dir() / "claimed", message_id)
+    gone = paths.message_file(paths.data_dir() / "expired", message_id)
     migrate_path_queue_keys()
     if done.exists():
         message = read_message(done) or {}
@@ -352,6 +387,9 @@ def status(message_id):
         message = read_message(path)
         if message is None:
             continue
+        if expired(message):
+            expire(path, message)
+            break
         receipts = paths.receipt_dir(message_id)
         received = (
             [message.get("to")]
@@ -365,6 +403,14 @@ def status(message_id):
             "state": "received" if received else "pending",
             "received_by": received,
             "to": message.get("to") or message.get("path"),
+        }
+    if gone.exists():
+        message = read_message(gone) or {}
+        return {
+            "id": message_id,
+            "state": "expired",
+            "expired_at": message.get("expired_at"),
+            "to": message.get("path"),
         }
     raise ValueError(f"no message {message_id}")
 

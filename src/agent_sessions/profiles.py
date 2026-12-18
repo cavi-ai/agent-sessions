@@ -21,8 +21,12 @@ REQUIRED = {'codex': ('.codex/config.toml',),
             'opencode': ('opencode.json',),
             'pi': ('.pi/settings.json',)}
 HOST_ALIASES = {'antigravity': 'agy'}
+CLAUDE_PERSONA = '.claude/persona.md'
+HEADLESS_HOSTS = ('agy', 'codex', 'claude')
 AGENT_FILE_RE = re.compile(r'^\.agents/agents/([A-Za-z0-9][A-Za-z0-9_-]{0,63})(?:/agent)?\.md$')
 SESSION_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$')
+SELECTION_ENV = 'AGENT_SESSIONS_PROFILE_SELECTION'
+VARIANT_NAME = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,63}')
 
 
 def normalize_host(host):
@@ -82,6 +86,14 @@ def file_record(directory, relative):
     return {'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
 
 
+def agy_agent_file(root, name):
+    candidates = (f'.agents/agents/{name}/agent.md', f'.agents/agents/{name}.md')
+    found = [path for path in candidates if (root / path).exists() or (root / path).is_symlink()]
+    if len(found) > 1:
+        raise ProfileError('ambiguous custom agent definition; keep only one agent file')
+    return found[0] if found else None
+
+
 def capture(host, directory, name, extras=()):
     host = normalize_host(host)
     if host not in REQUIRED or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,63}', name):
@@ -92,16 +104,9 @@ def capture(host, directory, name, extras=()):
     extra_paths = {_canonical_relative(p) for p in extras}
     agents = _agent_files(extra_paths)
     if host == 'agy' and not agents:
-        dir_agent = f'.agents/agents/{name}/agent.md'
-        file_agent = f'.agents/agents/{name}.md'
-        has_dir = (root / dir_agent).exists() or (root / dir_agent).is_symlink()
-        has_file = (root / file_agent).exists() or (root / file_agent).is_symlink()
-        if has_dir and has_file:
-            raise ProfileError('ambiguous custom agent definition; keep only one agent file')
-        if has_dir:
-            extra_paths.add(dir_agent)
-        elif has_file:
-            extra_paths.add(file_agent)
+        agent = agy_agent_file(root, name)
+        if agent is not None:
+            extra_paths.add(agent)
     paths = sorted(set(REQUIRED[host]) | extra_paths)
     if len(_agent_files(paths)) > 1:
         raise ProfileError('profile supports at most one custom agent file')
@@ -176,17 +181,22 @@ def binding(data, session_id):
         if len(raw) > 65536:
             raise ProfileError('profile binding exceeds 64 KiB')
         value = json.loads(raw)
-        if (not isinstance(value, dict) or set(value) != {'profile','host','cwd','state'}
+        if (not isinstance(value, dict)
+                or set(value) - {'selection'} != {'profile','host','cwd','state'}
                 or value['host'] not in REQUIRED or value['state'] not in ('configured','blocked')
                 or not isinstance(value['cwd'], str) or not Path(value['cwd']).is_absolute()):
             raise ProfileError('invalid profile binding')
         identifier(value['profile'])
+        if 'selection' in value:
+            selection_keys(value['selection'])
+            if value['host'] != 'opencode':
+                raise ProfileError('invalid selection host')
         return value
     except (ValueError, TypeError) as exc:
         raise ProfileError('profile binding is damaged; refusing an unprofiled continuation') from exc
 
 
-def guard(data, session_id, cwd, host, marker, write, expected=None):
+def guard(data, session_id, cwd, host, marker, write, expected=None, *, selection=None):
     host = normalize_host(host)
     existing = binding(data, session_id)
     if existing is None and marker is None and expected is None:
@@ -206,10 +216,15 @@ def guard(data, session_id, cwd, host, marker, write, expected=None):
         profile = load(data, profile_id)
         record = existing or {'profile':profile_id, 'host':profile['host'], 'cwd':profile['cwd'],
                               'state':'blocked'}
+        if selection is not None:
+            resolve_selection(profile, selection)
+            if existing is None:
+                record['selection'] = selection
         profile_cwd = _paths.resolved(profile['cwd'])
         if (expected not in (None,profile_id) or marker != profile_id or host != profile['host']
                 or _paths.resolved(cwd) != profile_cwd
                 or record['host'] != profile['host']
+                or record.get('selection') != selection
                 or _paths.resolved(record['cwd']) != profile_cwd):
             raise ProfileError('profile launch context is missing or changed')
     except (OSError, ValueError, TypeError) as exc:
@@ -286,6 +301,8 @@ def codex_overrides(profile, *, local_provider=None):
         if any(key in config and (not isinstance(config[key], str) or not config[key].strip())
                for key in ('model', 'model_reasoning_effort')):
             raise ProfileError('pinned model and model_reasoning_effort must be nonempty strings')
+        if not isinstance(config.get('developer_instructions', ''), str):
+            raise ProfileError('pinned developer_instructions must be a string')
         servers = config.get('mcp_servers', {})
         if not isinstance(servers, dict) or any(not isinstance(v, dict) for v in servers.values()):
             raise ProfileError('MCP settings must contain server tables')
@@ -295,8 +312,9 @@ def codex_overrides(profile, *, local_provider=None):
                                'environment references: env_vars, env_http_headers or '
                                'bearer_token_env_var')
         overrides = {key: config[key]
-                     for key in ('model', 'model_reasoning_effort', 'apps', 'features',
-                                 'mcp_servers', 'plugins', 'skills') if key in config}
+                     for key in ('model', 'model_reasoning_effort', 'developer_instructions',
+                                 'apps', 'features', 'mcp_servers', 'plugins', 'skills')
+                     if key in config}
         overrides.update(_codex_provider_overrides(config, local_provider))
         result = [key+'='+_toml(value) for key, value in overrides.items()]
         if sum(len(v.encode()) for v in result) > 65536:
@@ -322,6 +340,59 @@ def _read_pinned(profile, relative):
     if len(raw) > LIMIT or hashlib.sha256(raw).hexdigest() != expected['sha256']:
         raise ProfileError(f'profile configuration changed before launch: {relative}')
     return raw
+
+
+def _pinned_json(profile, relative):
+    raw = _read_pinned(profile, relative)
+    try:
+        value = json.loads(raw.decode('utf-8'))
+    except (UnicodeError, ValueError) as exc:
+        raise ProfileError(f'invalid JSON in {relative}') from exc
+    if not isinstance(value, dict):
+        raise ProfileError(f'{relative} must be a JSON object')
+    return value
+
+
+def selection_keys(selection):
+    if not isinstance(selection, dict):
+        raise ProfileError('selection must name an OpenCode model and variant')
+    model, variant = selection.get('model'), selection.get('variant')
+    if (not isinstance(model, str)
+            or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.:/-]+', model)
+            or not isinstance(variant, str) or not VARIANT_NAME.fullmatch(variant)):
+        raise ProfileError('selection needs a provider/model and a simple variant name')
+    return {'model': model, 'variant': variant}
+
+
+def resolve_selection(profile, selection):
+    if profile['host'] != 'opencode':
+        raise ProfileError('named selections are supported for OpenCode profiles')
+    keys = selection_keys(selection)
+    model, variant = keys['model'], keys['variant']
+    config = _pinned_json(profile, 'opencode.json')
+    provider_id, model_id = model.split('/', 1)
+    try:
+        provider = config['provider'][provider_id]
+        options = provider['models'][model_id]['variants'][variant]
+    except (KeyError, TypeError) as exc:
+        raise ProfileError('selection needs a pinned native provider, model and variant') from exc
+    if not isinstance(options, dict) or options.get('disabled') is True:
+        raise ProfileError('selection variant must be enabled in the pinned native model')
+    agent = config.get('default_agent')
+    if not isinstance(agent, str) or not agent.strip() or agent.startswith('-'):
+        raise ProfileError('selected launches require a pinned OpenCode default_agent')
+    effective = {'agent': agent, **keys}
+    if 'reasoningEffort' in options:
+        effort = options['reasoningEffort']
+        if not isinstance(effort, str) or not VARIANT_NAME.fullmatch(effort):
+            raise ProfileError('selection reasoningEffort must be a simple value')
+        effective['reasoningEffort'] = effort
+    if 'thinkingBudget' in options:
+        budget = options['thinkingBudget']
+        if type(budget) is not int or budget < 0:
+            raise ProfileError('selection thinkingBudget must be a nonnegative integer')
+        effective['thinkingBudget'] = budget
+    return effective
 
 
 def _parse_frontmatter(text):
@@ -403,22 +474,26 @@ def agy_overrides(profile):
     return args
 
 
-def argv(profile, session_id=None, prompt=None, headless=False, output_format=None):
+def argv(profile, session_id=None, prompt=None, headless=False, output_format=None, *, selection=None):
     validate(profile)
     if output_format not in (None, 'text', 'json', 'stream-json'):
         raise ProfileError('output_format must be text, json, or stream-json')
     if output_format is not None and not headless:
         raise ProfileError('output_format requires headless mode')
-    if headless and profile['host'] != 'agy':
-        raise ProfileError('headless mode is only supported for agy profiles')
+    if headless and profile['host'] not in HEADLESS_HOSTS and selection is None:
+        raise ProfileError('headless mode is supported for agy, codex and claude profiles')
+    if headless and prompt is None:
+        raise ProfileError('headless mode requires a prompt')
+    if output_format is not None and profile['host'] != 'agy':
+        raise ProfileError('output_format is only supported for agy profiles')
+    if selection is not None and profile['host'] != 'opencode':
+        raise ProfileError('named selections are supported for OpenCode profiles')
     root = Path(profile['cwd'])
     if profile['host'] == 'agy':
         command = ['agy', *agy_overrides(profile)]
         if session_id:
             command += ['--conversation', session_id]
         if headless:
-            if prompt is None:
-                raise ProfileError('headless mode requires a prompt')
             if output_format is not None:
                 command += ['--output-format', output_format]
             command += [f'--print={prompt}']
@@ -426,14 +501,27 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
             command += [f'--prompt-interactive={prompt}']
         return command
     if profile['host'] == 'opencode':
-        raw_opencode = _read_pinned(profile, 'opencode.json')
-        try:
-            opencode_cfg = json.loads(raw_opencode.decode('utf-8'))
-        except (UnicodeError, ValueError) as exc:
-            raise ProfileError('invalid JSON in opencode.json') from exc
-        if not isinstance(opencode_cfg, dict):
-            raise ProfileError('opencode.json must be a JSON object')
+        if selection is not None:
+            effective = resolve_selection(profile, selection)
+            opencode_cfg = {'default_agent': effective['agent'], 'model': effective['model']}
+            if not prompt or not prompt.strip():
+                raise ProfileError('selected OpenCode launches require a prompt')
+        else:
+            opencode_cfg = _pinned_json(profile, 'opencode.json')
         # A private server inherits the launch environment, so its hooks see the profile marker.
+        pinned = []
+        for flag, key in (('--agent', 'default_agent'), ('--model', 'model')):
+            value = opencode_cfg.get(key)
+            if isinstance(value, str) and value:
+                pinned += [flag, value]
+        if selection is not None:
+            pinned += ['--variant', effective['variant']]
+        if prompt is not None and pinned and (not session_id or selection is not None):
+            # The terminal UI can send a first prompt before its server has loaded the
+            # configuration and then picks another model, so the first turn names both.
+            if session_id:
+                pinned += ['--session', session_id]
+            return ['opencode', 'run', '--standalone', *pinned, '--', prompt]
         command = ['opencode', '--standalone']
         if session_id:
             command += ['--session', session_id]
@@ -446,12 +534,16 @@ def argv(profile, session_id=None, prompt=None, headless=False, output_format=No
         if session_id:
             command += ['--session', session_id]
     elif profile['host'] == 'codex':
-        command = ['codex', *codex_overrides(profile)]
+        command = ['codex', *(['exec'] if headless else []), *codex_overrides(profile)]
         if session_id:
             command += ['resume', session_id]
     else:
-        command = ['claude', '--settings', str(root/'.claude/settings.local.json'),
+        command = ['claude', *(['-p'] if headless else []),
+                   '--settings', str(root/'.claude/settings.local.json'),
                    '--strict-mcp-config', '--mcp-config', str(root/'.mcp.json')]
+        if any(f['path'] == CLAUDE_PERSONA for f in profile['files']):
+            _read_pinned(profile, CLAUDE_PERSONA)
+            command += ['--append-system-prompt-file', str(root/CLAUDE_PERSONA)]
         if session_id:
             command += ['--resume', session_id]
     if prompt is not None:

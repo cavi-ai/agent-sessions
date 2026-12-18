@@ -4,7 +4,10 @@ This documentation covers Agent Sessions {{PRODUCT_VERSION}}.
 The package version is declared in `pyproject.toml`. Source checkout pages may describe unreleased features. Use the matching release
 artifact for a tagged release. The earlier `v0.3.0` tag does not include
 OpenCode host support or the `src/agent_sessions` package layout. Releases
-before `v0.5.0` do not include pi host support.
+before `v0.5.0` do not include pi host support. Releases before `v0.5.1` keep
+unclaimed directory messages and partner invitations until they are claimed.
+Releases before `v0.6.0` do not include role templates, persona pinning or
+headless Codex and Claude Code profile launches.
 
 ## Requirements and compatibility
 
@@ -40,10 +43,9 @@ For a bug report, include the CLI command, relevant host and Python versions, an
 a minimal reproduction with synthetic data. Remove session titles, personal paths,
 message contents and account information that are not needed to explain the issue.
 
-Use [GitHub issues](https://github.com/cavi-ai/agent-sessions/issues) for ordinary
-bugs. Report vulnerabilities privately through the
-[security policy](https://github.com/cavi-ai/agent-sessions/blob/main/SECURITY.md).
+Send ordinary bugs to the [contact address](https://cavi-ai.xyz/about/). Report
+vulnerabilities privately through the [security policy](https://cavi-ai.xyz/security/).
 
 ## License
 
-MIT. See [LICENSE](https://github.com/cavi-ai/agent-sessions/blob/main/LICENSE).
+MIT. The `LICENSE` file ships with the package.

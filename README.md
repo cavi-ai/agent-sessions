@@ -2,9 +2,9 @@
 
 Run a team of specialized agents from one focused main session.
 
-![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](assets/agent-sessions-hero.png)
+![Five raccoon specialists travel light. The scoped-tools benchmark used 82.6% fewer input tokens across five workers.](https://cavi-ai.xyz/docs-assets/agent-sessions/ab9070ee10d32d790d4def79f01764a238be74bf/assets/agent-sessions-hero.png)
 
-[![Release](https://img.shields.io/github/v/release/cavi-ai/agent-sessions)](https://github.com/cavi-ai/agent-sessions/releases/latest)
+[![Release](https://img.shields.io/badge/release-v0.6.0-blue)](https://cavi-ai.xyz/products/agent-sessions/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 Give each worker a focused brief, a pinned toolset, and its own session.
@@ -46,10 +46,10 @@ See [the full results and worker profiles](docs/agent-sessions/source/pages/guid
 
 ## Get started
 
-Requires Python 3.9+, Git, and macOS or Linux.
+Requires Python 3.9+ and macOS or Linux.
 
 ```sh
-uv tool install git+https://github.com/cavi-ai/agent-sessions.git@v0.5.0
+uv tool install cavi-agent-sessions
 ```
 
 To work from an editable checkout, run:
@@ -68,6 +68,58 @@ and a bounded assignment:
 > the brief and tools its stage needs. Queue the handoffs, collect one useful
 > result per stage, and keep detailed execution in the worker sessions.
 
+### Start from the stock role templates
+
+Four templates ship ready to use. Each pins a host, model, reasoning effort and a
+persona that becomes the worker's standing system prompt, so assignments carry
+only the task.
+
+| Template | Host and model | Role |
+| --- | --- | --- |
+| `planner` | Claude Code, Opus, `xhigh` | Plans before code is written (read-only) |
+| `advisor` | Claude Code, Fable, `xhigh` | Reviews a plan or decision and recommends (read-only) |
+| `coder` | Antigravity, Gemini 4 Neon, `high` | Implements, opens the pull request and starts its review |
+| `reviewer` | Codex, GPT-6.2 Sol, `xhigh` | Reviews the pull request, pushes bug fixes and comments `reviewed` |
+
+```sh
+agent-sessions template apply coder /path/to/checkout
+agent-sessions profile launch PROFILE_ID --print 'Add the export command'
+agent-sessions template set coder --effort xhigh
+```
+
+Change any field with `template set`; see [role templates](docs/agent-sessions/source/pages/guides/templates.md).
+
+### Select an OpenCode model and variant
+
+For OpenCode, use a provider/model and variant already defined in the profile's
+pinned `opencode.json`. The profile's `default_agent` applies to every selection.
+
+```sh
+agent-sessions partner opencode PATH BRIEF --profile PROFILE_ID \
+  --model gateway/coding-model --variant reasoning-off
+```
+
+The result shows the resolved model, agent and variant along with any declared
+`reasoningEffort` and `thinkingBudget`, including zero. Add `--dry-run` to the
+returned launch command to preview the native invocation. After connection,
+use `partner resume PAIR_ID --print PROMPT` to reuse the selection. OpenCode
+loads the provider and its credentials through its native configuration.
+
+### Check what a profile starts with and what it costs
+
+```sh
+agent-sessions profile login planner --status
+agent-sessions profile doctor
+agent-sessions profile test reviewer coder
+```
+
+`profile login` runs the host's own sign-in for a profile or template. `profile doctor`
+lists each template's starting context and warns about instructions, MCP servers and
+credentials it inherits from outside the profile, without a model call. `profile test`
+runs one headless turn and reports the reply, the input tokens of the whole first
+prompt and the host-reported cost. Add `--json` before `profile` for records other
+tools can read. See [measuring profiles](docs/agent-sessions/source/pages/guides/profiles.md#sign-in-test-and-measure-a-profile).
+
 Find an existing peer before starting shared-project work or expensive tests:
 
 ```sh
@@ -80,6 +132,10 @@ Copy the full ID from the display or JSON. Delivery waits for a host hook or
 to connect existing workers or prepare new ones. For shared native resources,
 integrate the [resource client](docs/agent-sessions/source/pages/guides/resources.md)
 with your supervising harness.
+
+To try the queue without native hosts, run the [isolated two-way example](examples/README.md)
+from a checkout. It uses synthetic session records and a temporary queue, checks
+both claims and replies, and removes its data on exit.
 
 [Installation and upgrades](docs/agent-sessions/source/pages/introduction/installation.md) ·
 [Complete quickstart](docs/agent-sessions/source/pages/introduction/quickstart.md)
@@ -113,17 +169,18 @@ and launch context.
 
 ## Documentation and help
 
-[Full documentation](https://github.com/cavi-ai/agent-sessions/tree/main/docs/agent-sessions/source/pages) ·
+[Full documentation](https://cavi-ai.xyz/docs/agent-sessions/) ·
 [Overview](docs/agent-sessions/source/pages/introduction/overview.md)
 
 - [Messaging and claims](docs/agent-sessions/source/pages/guides/messaging.md)
 - [Partner sessions](docs/agent-sessions/source/pages/guides/partners.md)
 - [Worker profiles](docs/agent-sessions/source/pages/guides/profiles.md)
+- [Role templates](docs/agent-sessions/source/pages/guides/templates.md)
 - [Resource queues and Python integration](docs/agent-sessions/source/pages/guides/resources.md)
 - [CLI reference](docs/agent-sessions/source/pages/reference/cli.md) and [configuration](docs/agent-sessions/source/pages/reference/configuration.md)
 - [Troubleshooting](docs/agent-sessions/source/pages/guides/troubleshooting.md)
 - [Version and support](docs/agent-sessions/source/pages/release/version-and-support.md)
-- [Report an issue](https://github.com/cavi-ai/agent-sessions/issues) or [contribute](CONTRIBUTING.md)
+- [Report an issue](https://cavi-ai.xyz/about/) or [contribute](CONTRIBUTING.md)
 
 ## License
 

@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Python 3.9 or newer and Git.
+- Python 3.9 or newer.
 - macOS or Linux. Windows is not supported because queue storage uses POSIX locks.
 - Codex, Claude Code, Antigravity (`agy`), OpenCode, or pi installed separately for the sessions you want to use.
 
@@ -14,22 +14,21 @@ The CLI does not install the hosts or sign in to their accounts.
 Use [uv](https://docs.astral.sh/uv/) to keep the CLI in its own environment:
 
 ```sh
-uv tool install git+https://github.com/cavi-ai/agent-sessions.git@{{RELEASE_TAG}}
+uv tool install cavi-agent-sessions=={{PRODUCT_VERSION}}
 agent-sessions --help
 ```
 
-The tag above is filled in when documentation is generated for a release. A tag
-for an unpublished checkout may not exist yet. Use the editable checkout below
-for its features. The earlier `v0.3.0` release does not include OpenCode host
-support or the `src/agent_sessions` package layout. Releases before `v0.5.0` do
-not include pi host support. The tagged release does not require a PyPI release.
+The version above is filled in when documentation is generated for a release.
+Use the editable checkout below for unreleased features. The earlier `v0.3.0`
+release does not include OpenCode host support or the `src/agent_sessions`
+package layout. Releases before `v0.5.0` do not include pi host support.
 
 ## Install in a virtual environment
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install git+https://github.com/cavi-ai/agent-sessions.git@{{RELEASE_TAG}}
+python -m pip install cavi-agent-sessions=={{PRODUCT_VERSION}}
 agent-sessions --help
 ```
 
@@ -37,12 +36,12 @@ Use the installed CLI from the same environment when configuring hooks.
 
 ## Install the plugin
 
-The [Cavi marketplace](https://github.com/cavi-ai/plugins/blob/main/catalog.json)
+The [Cavi marketplace](https://cavi-ai.xyz/plugins/)
 lists Agent Sessions for Claude Code and Codex. Add the marketplace and install
 the skill using the commands for your host:
 
 ```sh
-claude plugin marketplace add cavi-ai/plugins
+claude plugin marketplace add https://cavi-ai.xyz/git/plugins.git
 claude plugin install agent-sessions@cavi-ai
 ```
 
@@ -68,18 +67,28 @@ python -m pip install -e '.[dev]'
 ```
 
 You can also run `PYTHONPATH=src python3 -m agent_sessions` from the checkout once its dependencies
-are installed. If you need a checkout, clone `https://github.com/cavi-ai/agent-sessions.git`
-and select the desired revision before installing. See [Contributing](https://github.com/cavi-ai/agent-sessions/blob/main/CONTRIBUTING.md)
-for development checks.
+are installed. If you need a checkout, unpack the source distribution of the
+desired release from PyPI. `CONTRIBUTING.md` in the checkout lists the development checks.
+
+To check the CLI before configuring hooks, run the isolated example from the
+checkout:
+
+```sh
+python3 examples/two_way.py
+```
+
+It uses synthetic host records and temporary message storage. It sends, receives
+and claims a brief in each direction and checks both acknowledgments. Native hosts
+and their hooks are not started.
 
 ## Update or remove
 
-For an installation managed by uv, reinstall with the desired tag or ref to select
-a version. The following tag is filled in for generated release documentation.
-For an unpublished checkout, use the editable install above:
+For an installation managed by uv, reinstall with the desired version. The
+following version is filled in for generated release documentation. For an
+unpublished checkout, use the editable install above:
 
 ```sh
-uv tool install --reinstall git+https://github.com/cavi-ai/agent-sessions.git@{{RELEASE_TAG}}
+uv tool install --reinstall cavi-agent-sessions=={{PRODUCT_VERSION}}
 ```
 
 Remove old hooks before replacing an installation, then run `configure` from the
@@ -98,7 +107,7 @@ For installations with Antigravity, OpenCode or pi hooks, also run
 and `agent-sessions configure pi --remove` before uninstalling. Then remove the CLI:
 
 ```sh
-uv tool uninstall agent-sessions
+uv tool uninstall cavi-agent-sessions
 ```
 
 Uninstalling the package does not remove queues, pair records or profile bindings.

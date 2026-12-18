@@ -56,7 +56,7 @@ environment-variable references instead; their values are not expanded into argv
 
 ## Report a vulnerability
 
-Follow the private reporting instructions in
-[SECURITY.md](https://github.com/cavi-ai/agent-sessions/blob/main/SECURITY.md).
+Follow the private reporting instructions in the
+[security policy](https://cavi-ai.xyz/security/).
 Use synthetic data for reproductions. Do not post actual queues, host transcripts,
 credentials or personal paths in a public issue.

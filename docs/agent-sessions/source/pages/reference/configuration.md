@@ -13,7 +13,7 @@
 | `OPENCODE_CONFIG_DIR` | `$XDG_CONFIG_HOME/opencode`, default `~/.config/opencode` | OpenCode global configuration and `plugins/` directory |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | pi configuration, `extensions/` directory and default session storage |
 | `PI_CODING_AGENT_SESSION_DIR` | `$PI_CODING_AGENT_DIR/sessions` | pi session files |
-| `AGENT_SESSIONS_DATA` | `~/.local/share/agent-sessions` | Queues, receipts, claims, pairs, profiles and bindings |
+| `AGENT_SESSIONS_DATA` | `~/.local/share/agent-sessions` | Queues, receipts, claims, pairs, profiles, bindings and `templates.toml` template overrides |
 | `CODEX_THREAD_ID` | Supplied by Codex | Native caller identity |
 | `CLAUDE_CODE_SESSION_ID` | Supplied by Claude Code | Native caller identity |
 | `CLAUDE_PID` | Supplied by Claude Code | Resolve caller identity when native hosts are nested |
@@ -72,6 +72,7 @@ and remain until removed by the user.
 | `queue/<key>/cur/` | Session messages already received and still claimable |
 | `receipts/<message-id>/` | Per-session receipts for directory messages |
 | `claimed/` | Claimed messages and received replies |
+| `expired/` | Directory messages and invitations that went unclaimed for 24 hours |
 | `pairs/` | Partner endpoints and pending creation or launch requests |
 | `profiles/` | Pinned configuration identities and hashes |
 | `bindings/` | Native session profile checks |
@@ -79,7 +80,8 @@ and remain until removed by the user.
 
 Queue keys route messages to a session or directory. Use `inbox`, `claim` and
 `status` instead of moving message files manually. A directory message remains
-available to later sessions until claimed.
+available to later sessions until claimed or until it expires 24 hours after it
+was sent.
 
 Earlier JSONL inboxes migrate on first receipt. Migration preserves legacy delivery
 records and stops before publishing messages if a state file is unreadable. Do not
