@@ -89,6 +89,22 @@ agent-sessions template set coder --effort xhigh
 
 Change any field with `template set`; see [role templates](docs/agent-sessions/source/pages/guides/templates.md).
 
+### Select an OpenCode model and variant
+
+For OpenCode, use a provider/model and variant already defined in the profile's
+pinned `opencode.json`. The profile's `default_agent` applies to every selection.
+
+```sh
+agent-sessions partner opencode PATH BRIEF --profile PROFILE_ID \
+  --model gateway/coding-model --variant reasoning-off
+```
+
+The result shows the resolved model, agent and variant along with any declared
+`reasoningEffort` and `thinkingBudget`, including zero. Add `--dry-run` to the
+returned launch command to preview the native invocation. After connection,
+use `partner resume PAIR_ID --print PROMPT` to reuse the selection. OpenCode
+loads the provider and its credentials through its native configuration.
+
 ### Check what a profile starts with and what it costs
 
 ```sh
