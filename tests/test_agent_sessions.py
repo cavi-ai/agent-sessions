@@ -1368,6 +1368,35 @@ class OpenCodeHostTests(Machine):
         self.assertEqual((connected["status"], connected["partner"]["id"]),
                          ("connected", "ses_after0002"))
 
+    def test_opencode_partner_preserves_variant_on_resume(self):
+        variants = {"quiet": {"reasoningEffort": "none", "thinkingBudget": 0},
+                    "deep": {"reasoningEffort": "high"}}
+        config = {"default_agent": "editor", "provider": {
+            "example": {"models": {"coder": {"variants": variants}}}}}
+        (self.worktree / "opencode.json").write_text(json.dumps(config))
+        profile = json.loads(self.run_tool("profile", "create", "opencode",
+                                           str(self.worktree), "editor"))
+        caller = "codex-main-0001"
+        pair = json.loads(self.run_tool("partner", "opencode", str(self.worktree),
+                                       "Review files", "--profile", profile["id"],
+                                       "--model", "example/coder", "--variant", "quiet",
+                                       "--session", caller))
+        preview = json.loads(self.run_tool("profile", "launch", profile["id"],
+                                           "--pair", pair["id"], "--dry-run"))
+        self.assertEqual(preview["selection"]["thinkingBudget"], 0)
+        self.assertEqual(preview["selection"]["reasoningEffort"], "none")
+        session = "ses_review0001"
+        self.opencode_db([{"id": session, "cwd": self.worktree, "created": time.time() + 1}])
+        self.opencode_hook(session, env={**self.env, **preview["environment"]})
+        self.run_tool("partner", "connect", pair["id"], session, "--session", caller)
+        resume = json.loads(self.run_tool("partner", "resume", pair["id"], "--session", caller,
+                                          "--print", "Continue", "--dry-run"))
+        self.assertEqual(resume["selection"], preview["selection"])
+        self.assertEqual(resume["argv"], preview["argv"][:-2] + ["--session", session,
+                                                                 "--", "Continue"])
+        self.assertIn("--variant", resume["argv"])
+        self.assertEqual(resume["argv"][resume["argv"].index("--variant") + 1], "quiet")
+
     def test_opencode_environment_session_id_wins_inside_another_host(self):
         self.opencode_db([{"id": "ses_env0001", "cwd": self.worktree}])
         self.run_tool("send", "ses_env0001", "hello opencode", "--session", "codex-main-0001")
