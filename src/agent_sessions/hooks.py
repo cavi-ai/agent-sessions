@@ -227,7 +227,14 @@ def hook(payload, minutes=paths.ACTIVE_MINUTES, host=None):
         if len(bound) > 1:
             raise profiles.ProfileError("session has conflicting partner profiles")
         expected = next(iter(bound), None)
-    profiles.guard(paths.data_dir(), session_id, cwd, host, marker, paths.write_json, expected)
+    selection = os.environ.get(profiles.SELECTION_ENV) if marker is not None else None
+    if selection is not None:
+        try:
+            selection = profiles.selection_keys(json.loads(selection))
+        except ValueError as exc:
+            raise profiles.ProfileError("invalid native launch selection marker") from exc
+    profiles.guard(paths.data_dir(), session_id, cwd, host, marker, paths.write_json,
+                   expected, selection=selection)
     if host == "agy" and not payload.get("agent_id"):
         candidates = (explicit_cwd, *workspaces)
         workspace = next((p for p in candidates if p and Path(p).is_absolute()), None)
