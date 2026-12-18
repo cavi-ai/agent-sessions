@@ -138,7 +138,7 @@ def _build_parser():
         "-p",
         "--print",
         dest="print_prompt",
-        help="single prompt for headless execution (agy, codex, claude)",
+        help="single prompt (agy, codex, claude, or OpenCode with a named selection)",
     )
     launching_profile.add_argument(
         "--headless",
@@ -194,6 +194,9 @@ def _build_parser():
         creating.add_argument("brief")
         creating.add_argument("--session", help="caller session id (default: this session)")
         creating.add_argument("--profile", help="pinned native profile id")
+        if host == "opencode":
+            creating.add_argument("--model", help="provider/model from pinned OpenCode configuration")
+            creating.add_argument("--variant", help="native variant of the selected model")
         if host == "codex":
             creating.add_argument(
                 "--project-id", help="saved local project id from codex_app list_projects"
@@ -219,7 +222,7 @@ def _build_parser():
         "-p",
         "--print",
         dest="print_prompt",
-        help="single prompt for headless execution (agy, codex, claude)",
+        help="single prompt (agy, codex, claude, or OpenCode with a named selection)",
     )
     resuming.add_argument(
         "--headless",
@@ -578,6 +581,10 @@ def _main(argv=None):
                 output_format=args.output_format,
             )
         else:
+            model, variant = getattr(args, "model", None), getattr(args, "variant", None)
+            selection = {"model": model, "variant": variant} if (
+                model is not None or variant is not None
+            ) else None
             result = partners.create_partner(
                 args.partner_action,
                 args.path,
@@ -586,6 +593,7 @@ def _main(argv=None):
                 found,
                 getattr(args, "project_id", None),
                 args.profile,
+                selection=selection,
             )
         print(json.dumps(result, indent=2))
         return 0
