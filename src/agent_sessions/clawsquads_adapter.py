@@ -9,11 +9,6 @@ from typing import Any
 
 from . import profiles
 
-try:
-    import tomllib
-except ImportError:  # Python 3.9 and 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
-
 SLUG_RE = re.compile(r"[^a-z0-9-]+")
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
@@ -39,88 +34,51 @@ def _profile_name(raw_id: str, override: str | None = None) -> str:
     return cleaned
 
 
-def _toml_quote(value: str) -> str:
-    return json.dumps(value)
-
-
-def _read_json_file(path: Path) -> dict[str, Any] | None:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
-        return None
-
-
-def _read_toml_file(path: Path) -> dict[str, Any] | None:
-    try:
-        with path.open("rb") as stream:
-            data = tomllib.load(stream)
-        return data if isinstance(data, dict) else None
-    except (OSError, ValueError):
-        return None
-
-
-def _extract_mcp_servers(raw: Any) -> dict[str, list[str]]:
+def _extract_mcp_servers(raw: Any, *, codex: bool = False) -> dict[str, list[str]]:
     servers: dict[str, list[str]] = {}
     if not isinstance(raw, dict):
         return servers
     for server, cfg in raw.items():
         if not isinstance(server, str) or not server:
             continue
+        tools = cfg
         if isinstance(cfg, dict):
-            tools = cfg.get("tools")
-            if isinstance(tools, list):
-                valid = [t for t in tools if isinstance(t, str) and t]
-                if valid:
-                    servers[server] = valid
-            elif isinstance(cfg.get("enabledTools"), list):
-                valid = [t for t in cfg["enabledTools"] if isinstance(t, str) and t]
-                if valid:
-                    servers[server] = valid
-            else:
-                servers.setdefault(server, [])
-        elif isinstance(cfg, list):
-            servers[server] = [t for t in cfg if isinstance(t, str) and t]
-    return {k: v for k, v in servers.items() if v}
+            tools = cfg.get("enabled_tools") if codex else cfg.get("enabledTools", cfg.get("tools"))
+        if isinstance(tools, list) and all(isinstance(t, str) and t for t in tools):
+            servers[server] = tools
+    return servers
 
 
-def _extract_from_files(root: Path, host: str, file_records: list[dict[str, Any]]) -> dict[str, Any]:
+def _extract_from_files(profile: dict[str, Any]) -> dict[str, Any]:
     extracted: dict[str, Any] = {}
     servers: dict[str, list[str]] = {}
-    paths = [rec["path"] for rec in file_records]
-    for rel in paths:
-        target = root / rel
-        if rel.endswith(".toml"):
-            data = _read_toml_file(target)
-            if not data:
-                continue
-            if isinstance(data.get("model"), str) and data["model"].strip():
-                extracted.setdefault("model", data["model"].strip())
-            if isinstance(data.get("brief"), str) and data["brief"].strip():
-                extracted.setdefault("brief", data["brief"].strip()[:500])
-            mcp = data.get("mcp_servers")
-            if isinstance(mcp, dict):
-                servers.update(_extract_mcp_servers(mcp))
-            if isinstance(data.get("skills"), list):
-                skills = [s for s in data["skills"] if isinstance(s, str) and s]
-                if skills:
-                    extracted.setdefault("skills", skills)
+    for record in profile["files"]:
+        rel = record["path"]
+        if not rel.endswith((".toml", ".json")):
             continue
-        if not rel.endswith(".json"):
+        # Validate the bytes we actually parse, even after the initial profile check.
+        raw = profiles._read_pinned(profile, rel)
+        is_toml = rel.endswith(".toml")
+        try:
+            text = raw.decode("utf-8")
+            data = profiles.tomllib.loads(text) if is_toml else json.loads(text)
+        except ValueError:
             continue
-        data = _read_json_file(target)
-        if not data:
+        if not isinstance(data, dict):
             continue
         if isinstance(data.get("model"), str) and data["model"].strip():
             extracted.setdefault("model", data["model"].strip())
-        if isinstance(data.get("brief"), str) and data["brief"].strip():
-            extracted.setdefault("brief", data["brief"].strip()[:500])
-        elif isinstance(data.get("persona"), str) and data["persona"].strip():
-            extracted.setdefault("brief", data["persona"].strip()[:500])
+        brief = (data.get("developer_instructions") if is_toml
+                 else data.get("brief") or data.get("persona"))
+        if isinstance(brief, str) and brief.strip():
+            extracted.setdefault("brief", brief)
         if isinstance(data.get("skills"), list):
             skills = [s for s in data["skills"] if isinstance(s, str) and s]
             if skills:
                 extracted.setdefault("skills", skills)
+        if is_toml:
+            servers.update(_extract_mcp_servers(data.get("mcp_servers"), codex=True))
+            continue
         if isinstance(data.get("hostTools"), list):
             host_tools = [t for t in data["hostTools"] if isinstance(t, str) and t]
             if host_tools:
@@ -140,8 +98,7 @@ def _extract_from_files(root: Path, host: str, file_records: list[dict[str, Any]
 def export_canonical_profile(profile: dict[str, Any]) -> dict[str, Any]:
     """Validate a pinned agent-sessions profile and export a ClawSquads Canonical Profile v1 dict."""
     validated = profiles.validate(profile)
-    root = Path(validated["cwd"])
-    extracted = _extract_from_files(root, validated["host"], validated["files"])
+    extracted = _extract_from_files(validated)
     canonical: dict[str, Any] = {
         "version": 1,
         "id": _slug_id(validated["name"]),
@@ -168,6 +125,13 @@ def _validate_canonical(canonical: Any) -> dict[str, Any]:
         raise profiles.ProfileError("canonical profile requires a non-empty string id")
     if ".." in raw_id or "/" in raw_id or "\\" in raw_id:
         raise profiles.ProfileError("canonical profile id must not contain path separators")
+    servers = canonical.get("servers", {})
+    if not isinstance(servers, dict) or any(
+        not isinstance(server, str) or not server or not isinstance(tools, list)
+        or any(not isinstance(tool, str) or not tool for tool in tools)
+        for server, tools in servers.items()
+    ):
+        raise profiles.ProfileError("canonical MCP servers must map names to lists of tool names")
     return canonical
 
 
@@ -175,50 +139,64 @@ def _resolve_target_dir(directory: str | Path) -> Path:
     raw = str(directory)
     if ".." in Path(raw).parts:
         raise profiles.ProfileError("target directory must not contain '..' traversal")
-    target = Path(raw).expanduser().resolve()
-    target.mkdir(parents=True, exist_ok=True)
-    return target
+    target = Path(raw).expanduser()
+    if target.is_symlink() or (target.exists() and not target.is_dir()):
+        raise profiles.ProfileError("target must be a directory without symlinks")
+    return target.resolve()
 
 
-def _write_file(root: Path, rel: str, content: str) -> None:
-    target = (root / rel).resolve()
-    if not target.is_relative_to(root):
-        raise profiles.ProfileError(f"refusing to write outside target directory: {rel}")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+def _write_files(root: Path, files: dict[str, str]) -> None:
+    """Check the whole plan before creating any file. Never replace an existing file."""
+    pending = {}
+    for rel, content in files.items():
+        path = root / rel
+        if path.is_symlink() or path.parent.is_symlink() or path.resolve() != path:
+            raise profiles.ProfileError(f"refusing to follow a configuration symlink: {rel}")
+        if path.parent.exists() and not path.parent.is_dir():
+            raise profiles.ProfileError(f"invalid configuration directory for {rel}")
+        raw = content.encode("utf-8")
+        if len(raw) > profiles.LIMIT:
+            raise profiles.ProfileError(f"profile configuration exceeds 2 MiB: {rel}")
+        if path.exists():
+            if profiles.read_config(root, rel) != raw:
+                raise profiles.ProfileError(f"{rel} already exists with different content")
+        else:
+            pending[path] = raw
+    for path, raw in pending.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("xb") as stream:
+            stream.write(raw)
 
 
-def _render_toml(canonical: dict[str, Any]) -> str:
-    lines: list[str] = []
-    if isinstance(canonical.get("model"), str) and canonical["model"].strip():
-        lines.append(f"model = {_toml_quote(canonical['model'].strip())}")
-    if isinstance(canonical.get("brief"), str) and canonical["brief"].strip():
-        lines.append(f"brief = {_toml_quote(canonical['brief'].strip())}")
-    skills = canonical.get("skills")
-    if isinstance(skills, list) and skills:
-        rendered = ", ".join(_toml_quote(s) for s in skills if isinstance(s, str) and s)
-        if rendered:
-            lines.append(f"skills = [{rendered}]")
-    servers = canonical.get("servers")
-    if isinstance(servers, dict):
-        for server, tools in sorted(servers.items()):
-            if not isinstance(server, str) or not server or not isinstance(tools, list):
-                continue
-            rendered_tools = ", ".join(_toml_quote(t) for t in tools if isinstance(t, str) and t)
-            lines.append("")
-            lines.append(f"[mcp_servers.{server}]")
-            lines.append(f"tools = [{rendered_tools}]")
-    return ("\n".join(lines).lstrip() + "\n") if lines else "# Generated by clawsquads adapter\n"
+def _render_toml(settings: dict[str, Any], servers: dict[str, list[str]]) -> str:
+    config = {k: settings[k] for k in ("model", "skills") if k in settings}
+    if "brief" in settings:
+        config["developer_instructions"] = settings["brief"]
+    if servers:
+        config["mcp_servers"] = {
+            name: {"enabled_tools": tools} for name, tools in servers.items()
+        }
+    text = "".join(f"{key} = {profiles._toml(value)}\n" for key, value in config.items())
+    try:
+        parsed = profiles.tomllib.loads(text)
+    except ValueError as exc:
+        raise profiles.ProfileError("invalid Codex profile TOML") from exc
+    if parsed != config:
+        raise profiles.ProfileError("Codex configuration changed during serialization")
+    return text
 
 
-def _normalize_servers(canonical: dict[str, Any]) -> dict[str, dict[str, list[str]]]:
-    result: dict[str, dict[str, list[str]]] = {}
-    servers = canonical.get("servers")
-    if isinstance(servers, dict):
-        for server, tools in sorted(servers.items()):
-            if isinstance(server, str) and server and isinstance(tools, list):
-                result[server] = {"tools": [t for t in tools if isinstance(t, str) and t]}
-    return result
+def _check_agy_servers(root: Path, relative: str, requested: dict[str, list[str]]) -> None:
+    # Canonical tool lists do not supply a native command or URL.
+    if not (root / relative).is_file():
+        raise profiles.ProfileError(f"configure the requested MCP servers in {relative} first")
+    try:
+        native = json.loads(profiles.read_config(root, relative).decode("utf-8"))
+    except ValueError as exc:
+        raise profiles.ProfileError(f"cannot read native MCP configuration in {relative}") from exc
+    servers = profiles.agy_mcp_servers(native)
+    if servers.keys() != requested.keys() or _extract_mcp_servers(servers) != requested:
+        raise profiles.ProfileError(f"MCP server names and tool lists must match {relative}")
 
 
 def import_canonical_profile(
@@ -246,17 +224,17 @@ def import_canonical_profile(
         if isinstance(data.get("skills"), list)
         else []
     )
-    servers_obj = _normalize_servers(data)
+    servers = dict(sorted(data.get("servers", {}).items()))
     mcp_allow = [
         f"mcp__{server}__{tool}"
-        for server, entry in servers_obj.items()
-        for tool in entry["tools"]
+        for server, tools in servers.items()
+        for tool in tools
     ]
     base_settings: dict[str, Any] = {"name": resolved_name}
     if isinstance(data.get("model"), str) and data["model"].strip():
         base_settings["model"] = data["model"].strip()
     if isinstance(data.get("brief"), str) and data["brief"].strip():
-        base_settings["brief"] = data["brief"].strip()
+        base_settings["brief"] = data["brief"]
     if skills:
         base_settings["skills"] = skills
     if host_tools or mcp_allow:
@@ -264,20 +242,23 @@ def import_canonical_profile(
     if host_tools:
         base_settings["hostTools"] = host_tools
 
-    if normalized_host == "claude":
-        _write_file(root, ".claude/settings.local.json", json.dumps(base_settings, indent=2) + "\n")
-        _write_file(root, ".mcp.json", json.dumps({"mcpServers": servers_obj}, indent=2) + "\n")
-    elif normalized_host == "agy":
-        _write_file(root, ".agents/settings.json", json.dumps(base_settings, indent=2) + "\n")
-        _write_file(root, ".agents/mcp_config.json", json.dumps({"mcpServers": servers_obj}, indent=2) + "\n")
-    elif normalized_host == "codex":
-        _write_file(root, ".codex/config.toml", _render_toml(data))
-    elif normalized_host == "opencode":
-        payload = {**base_settings, "mcpServers": servers_obj}
-        _write_file(root, "opencode.json", json.dumps(payload, indent=2) + "\n")
-    elif normalized_host == "pi":
-        payload = {**base_settings, "mcpServers": servers_obj}
-        _write_file(root, ".pi/settings.json", json.dumps(payload, indent=2) + "\n")
+    required = profiles.REQUIRED[normalized_host]
+    if normalized_host == "codex":
+        files = {required[0]: _render_toml(base_settings, servers)}
+    else:
+        mcp = {"mcpServers": {key: {"tools": tools} for key, tools in servers.items()}}
+        if normalized_host in ("claude", "agy"):
+            settings_path, mcp_path = required
+            files = {settings_path: json.dumps(base_settings, indent=2) + "\n"}
+            if normalized_host == "agy" and servers:
+                _check_agy_servers(root, mcp_path, servers)
+            else:
+                files[mcp_path] = json.dumps(mcp, indent=2) + "\n"
+        else:
+            files = {required[0]: json.dumps({**base_settings, **mcp}, indent=2) + "\n"}
 
+    _write_files(root, files)
     captured = profiles.capture(normalized_host, root, resolved_name)
-    return profiles.validate(captured)
+    # Use the same pinned-file and host checks as a dry run before allowing --save.
+    profiles.argv(captured)
+    return captured
