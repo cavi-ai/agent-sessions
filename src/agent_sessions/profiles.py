@@ -70,7 +70,8 @@ def _canonical_relative(relative):
     return canonical
 
 
-def file_record(directory, relative):
+def read_config(directory, relative):
+    """Read one bounded, regular worker file without following configuration symlinks."""
     if _canonical_relative(relative) != relative:
         raise ProfileError('profile files must be relative paths inside the worker directory')
     path = directory / relative
@@ -83,6 +84,11 @@ def file_record(directory, relative):
             raise ProfileError('profile configuration exceeds 2 MiB')
     except OSError as exc:
         raise ProfileError(f'profile configuration changed or is unavailable: {relative}') from exc
+    return raw
+
+
+def file_record(directory, relative):
+    raw = read_config(directory, relative)
     return {'path': relative, 'bytes': len(raw), 'sha256': hashlib.sha256(raw).hexdigest()}
 
 
@@ -329,15 +335,8 @@ def _read_pinned(profile, relative):
     expected = next((f for f in profile['files'] if f['path'] == relative), None)
     if expected is None:
         raise ProfileError(f'profile configuration is missing: {relative}')
-    try:
-        path = root / relative
-        if path.resolve(strict=True) != path or not stat.S_ISREG(path.lstat().st_mode):
-            raise ProfileError('profile configuration must be a regular file without symlinks')
-        with path.open('rb') as stream:
-            raw = stream.read(LIMIT + 1)
-    except OSError as exc:
-        raise ProfileError(f'profile configuration changed or is unavailable: {relative}') from exc
-    if len(raw) > LIMIT or hashlib.sha256(raw).hexdigest() != expected['sha256']:
+    raw = read_config(root, relative)
+    if hashlib.sha256(raw).hexdigest() != expected['sha256']:
         raise ProfileError(f'profile configuration changed before launch: {relative}')
     return raw
 
@@ -422,6 +421,20 @@ def _parse_frontmatter(text):
     return meta
 
 
+def agy_mcp_servers(mcp):
+    """Return native server definitions only when each has a launch transport."""
+    if not isinstance(mcp, dict):
+        raise ProfileError('.agents/mcp_config.json must be a JSON object')
+    servers = mcp.get('mcpServers', {})
+    if not isinstance(servers, dict) or any(not isinstance(v, dict) for v in servers.values()):
+        raise ProfileError('mcpServers in .agents/mcp_config.json must be a map of objects')
+    for server in servers.values():
+        if not any(isinstance(server.get(k), str) and server.get(k)
+                   for k in ('command', 'url', 'serverUrl')):
+            raise ProfileError('each MCP server must specify command, url, or serverUrl')
+    return servers
+
+
 def agy_overrides(profile):
     """Validate pinned agy files and return native CLI override flags."""
     root = Path(profile['cwd'])
@@ -438,21 +451,7 @@ def agy_overrides(profile):
     if disable_slash is not None and not isinstance(disable_slash, bool):
         raise ProfileError('disableSlashCommands in .agents/settings.json must be a boolean')
 
-    raw_mcp = _read_pinned(profile, '.agents/mcp_config.json')
-    try:
-        mcp = json.loads(raw_mcp.decode('utf-8'))
-    except (UnicodeError, ValueError) as exc:
-        raise ProfileError('invalid JSON in .agents/mcp_config.json') from exc
-    if not isinstance(mcp, dict):
-        raise ProfileError('.agents/mcp_config.json must be a JSON object')
-    if 'mcpServers' in mcp:
-        servers = mcp['mcpServers']
-        if not isinstance(servers, dict) or any(not isinstance(v, dict) for v in servers.values()):
-            raise ProfileError('mcpServers in .agents/mcp_config.json must be a map of objects')
-        for server in servers.values():
-            if not any(isinstance(server.get(k), str) and server.get(k)
-                       for k in ('command', 'url', 'serverUrl')):
-                raise ProfileError('each MCP server must specify command, url, or serverUrl')
+    agy_mcp_servers(_pinned_json(profile, '.agents/mcp_config.json'))
 
     args = ['--settings', str(root / '.agents/settings.json')]
     agents = _agent_files([f['path'] for f in profile['files']])
