@@ -9,7 +9,7 @@ import sqlite3
 import subprocess
 import sys
 
-from . import doctor, hooks, hosts, partners, paths, profiles, queue, templates
+from . import clawsquads_adapter, doctor, hooks, hosts, partners, paths, profiles, queue, templates
 
 
 def resource_parser(sub):
@@ -130,6 +130,22 @@ def _build_parser():
     )
     showing_profile = profile_actions.add_parser("show")
     showing_profile.add_argument("profile_id")
+    export_canonical = profile_actions.add_parser(
+        "export-canonical",
+        help="export a pinned profile as a ClawSquads Canonical Profile v1 JSON object",
+    )
+    export_canonical.add_argument("profile_id")
+    import_canonical = profile_actions.add_parser(
+        "import-canonical",
+        help="materialize and pin a ClawSquads Canonical Profile v1 JSON file for a host",
+    )
+    import_canonical.add_argument("file", help="path to canonical profile JSON")
+    import_canonical.add_argument("host", choices=paths.HOST_CHOICES)
+    import_canonical.add_argument("path", help="target worker directory")
+    import_canonical.add_argument("--name", help="override derived profile name")
+    import_canonical.add_argument(
+        "--save", action="store_true", help="store the imported profile record in agent-sessions"
+    )
     launching_profile = profile_actions.add_parser("launch")
     launching_profile.add_argument("profile_id")
     launching_profile.add_argument("--resume", help="existing session bound to this profile")
@@ -488,6 +504,17 @@ def _main(argv=None):
             paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
         elif args.profile_action == "show":
             result = profiles.load(paths.data_dir(), args.profile_id)
+        elif args.profile_action == "export-canonical":
+            loaded = profiles.load(paths.data_dir(), args.profile_id)
+            result = clawsquads_adapter.export_canonical_profile(loaded)
+        elif args.profile_action == "import-canonical":
+            with open(args.file, encoding="utf-8") as stream:
+                canonical = json.load(stream)
+            result = clawsquads_adapter.import_canonical_profile(
+                canonical, args.host, args.path, name=args.name
+            )
+            if args.save:
+                paths.write_json(paths.data_dir() / "profiles" / (result["id"] + ".json"), result)
         else:
             headless = args.headless or args.print_prompt is not None
             result = partners.launch_profile(
